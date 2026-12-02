@@ -29,19 +29,21 @@ checks their SHA-256, derives label and species-name files, and writes
 everything to `_models/` (gitignored). Eleventy publishes that folder as
 `/models/`, and the deploy workflow caches it.
 
-- BirdNET+ V3.0 Global 12K (the pruned FP16 ONNX model, 69 MB), the BirdNET+
-  Geomodel V3.0.5 and the BirdNET+ Taxonomy come from the Zenodo record
+- BirdNET+ V3.0 Global 12K (the pruned FP16 ONNX model, 69 MB) and the BirdNET+
+  Taxonomy come from the Zenodo record
   [BirdNET+ V3.0 model files](https://zenodo.org/records/24362980), version 3.0.1.
+- BirdNET+ Geomodel V4.0 Global 17K (the INT8 ONNX model, 10 MB) comes from the
+  [v4.0 release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) of the geomodel.
 - BirdBox comes from a pinned commit of [BirdBox](https://github.com/birdnet-team/BirdBox).
 
-To update a model, change the record or commit and the hashes in
-`scripts/fetch-models.mjs`. The first build downloads about 270 MB.
+To update a model, change the record, release or commit and the hashes in
+`scripts/fetch-models.mjs`. The first build downloads about 180 MB.
 
 The two BirdNET+ models join by BirdNET ID. The audio model has 11,709 species
-and 16 non-animal sound classes; the geomodel knows 10,926 of these species.
+and 16 non-animal sound classes; the geomodel knows 11,655 of these species.
 With the location filter on, a species the geomodel lacks is hidden, except in
-the groups it has no species of at all (fishes, reptiles, the one arachnid and
-the sound classes), which the filter leaves alone.
+the groups it has no species of at all (the sound classes), which the filter
+leaves alone.
 
 Species details (photo credit, descriptions, links) come from the
 [BirdNET taxonomy service](https://birdnet.cornell.edu/taxonomy/docs). Its API is
@@ -133,7 +135,7 @@ them only after map consent. Keep attribution visible and do not prefetch tiles.
 ## License
 
 - **Source Code**: The source code for this project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
-- **Models**: The BirdNET V2.4 model in this repository is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel, downloaded at build time, are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy (`MODEL_LICENSE.txt` and `ACCEPTABLE_USE.txt` in the [Zenodo record](https://zenodo.org/records/24362980)).
+- **Models**: The BirdNET V2.4 model in this repository is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel, downloaded at build time, are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy: `MODEL_LICENSE.txt` and `ACCEPTABLE_USE.txt` in the [Zenodo record](https://zenodo.org/records/24362980) for the audio model, `LICENSE-MODELS.md` and `ACCEPTABLE_USE.md` in the [geomodel release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) for the Geomodel.
 
 Please ensure you review and adhere to the specific license terms provided with each model.
 

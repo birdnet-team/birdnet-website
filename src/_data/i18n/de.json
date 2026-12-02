@@ -1150,7 +1150,7 @@
   "demo.bb.hint.liveEnd": "Aufnahme wird abgeschlossen…",
   "demo.bb.hint.liveSelected": "V bestätigt sie · Entf entfernt sie · Esc hebt die Auswahl auf",
   "demo.bb.pendingRow": "Diese Box kann sich noch ändern. Sie lässt sich bearbeiten, sobald sie durchgezogen gezeichnet ist.",
-  "demo.geo.hint": "Das BirdNET+ Geomodell V3.0.5 sagt vorher, welche von 10.926 Arten an einem Ort in jeder der 48 Wochen vorkommen; das 7-MB-Modell läuft lokal.",
+  "demo.geo.hint": "Das BirdNET+ Geomodell V4.0 sagt vorher, welche von 11.655 Arten an einem Ort in jeder der 48 Wochen vorkommen; das 10-MB-Modell läuft lokal.",
   "demo.geo.how1": "Die Karte zeigt, wie viele Arten in jedem Gebiet zu erwarten sind. Ziehen Sie den Wochenregler oder drücken Sie auf Abspielen, um den Jahreszeiten zu folgen.",
   "demo.geo.how1Title": "Sehen, wo Arten vorkommen",
   "demo.geo.how2": "Sehen Sie, welche Arten dort zu erwarten sind und wann sie im Jahresverlauf vorkommen.",

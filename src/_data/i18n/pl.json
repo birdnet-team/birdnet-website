@@ -1024,7 +1024,7 @@
   "demo.geo.downloading": "Wczytywanie geomodelu… {pct}",
   "demo.geo.downloadingModel": "Pobieranie geomodelu: {pct}",
   "demo.geo.featured": "Wyróżnione gatunki",
-  "demo.geo.hint": "Geomodel BirdNET+ V3.0.5 przewiduje, które z 10 926 gatunków występują w danym miejscu w każdym z 48 tygodni; model o rozmiarze 7 MB działa lokalnie.",
+  "demo.geo.hint": "Geomodel BirdNET+ V4.0 przewiduje, które z 11 655 gatunków występują w danym miejscu w każdym z 48 tygodni; model o rozmiarze 10 MB działa lokalnie.",
   "demo.geo.how1": "Mapa pokazuje, ile gatunków oczekuje się na każdym obszarze. Przeciągnij suwak tygodnia lub naciśnij odtwarzanie, aby śledzić pory roku.",
   "demo.geo.how1Title": "Zobacz, gdzie są gatunki",
   "demo.geo.how2": "Zobacz, jakie gatunki są tam oczekiwane i kiedy występują w ciągu roku.",

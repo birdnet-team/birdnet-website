@@ -1024,7 +1024,7 @@
   "demo.geo.downloading": "正在加载地理模型… {pct}",
   "demo.geo.downloadingModel": "正在下载地理模型：{pct}",
   "demo.geo.featured": "精选物种",
-  "demo.geo.hint": "BirdNET+ 地理模型 V3.0.5 预测 10,926 个物种中哪些会在一年 48 周中的每一周出现在某地；7 MB 的模型在本地运行。",
+  "demo.geo.hint": "BirdNET+ 地理模型 V4.0 预测 11,655 个物种中哪些会在一年 48 周中的每一周出现在某地；10 MB 的模型在本地运行。",
   "demo.geo.how1": "地图显示每个区域预计有多少物种。拖动周滑块或点击播放，跟随季节变化。",
   "demo.geo.how1Title": "看看物种分布在哪里",
   "demo.geo.how2": "查看那里预计会出现的物种，以及它们在一年中出现的时间。",

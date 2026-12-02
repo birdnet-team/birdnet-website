@@ -1024,7 +1024,7 @@
   "demo.geo.downloading": "Načítání geomodelu… {pct}",
   "demo.geo.downloadingModel": "Stahování geomodelu: {pct}",
   "demo.geo.featured": "Vybrané druhy",
-  "demo.geo.hint": "Geomodel BirdNET+ V3.0.5 předpovídá, které z 10 926 druhů se na daném místě vyskytují v každém ze 48 týdnů; model o velikosti 7 MB běží lokálně.",
+  "demo.geo.hint": "Geomodel BirdNET+ V4.0 předpovídá, které z 11 655 druhů se na daném místě vyskytují v každém ze 48 týdnů; model o velikosti 10 MB běží lokálně.",
   "demo.geo.how1": "Mapa ukazuje, kolik druhů se v jednotlivých oblastech očekává. Přetáhni posuvník týdne nebo stiskni přehrát a sleduj roční období.",
   "demo.geo.how1Title": "Podívej se, kde druhy žijí",
   "demo.geo.how2": "Uvidíš druhy, které se tam očekávají, a kdy se během roku vyskytují.",

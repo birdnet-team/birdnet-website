@@ -1150,7 +1150,7 @@
   "demo.bb.hint.liveEnd": "Terminando la grabación…",
   "demo.bb.hint.liveSelected": "V la verifica · Supr la quita · Esc deselecciona",
   "demo.bb.pendingRow": "Esta caja aún puede cambiar. Podrá editarse cuando se dibuje con línea continua.",
-  "demo.geo.hint": "BirdNET+ Geomodel V3.0.5 predice cuáles de 10 926 especies aparecen en un lugar en cada una de las 48 semanas; el modelo de 7 MB se ejecuta localmente.",
+  "demo.geo.hint": "BirdNET+ Geomodel V4.0 predice cuáles de 11 655 especies aparecen en un lugar en cada una de las 48 semanas; el modelo de 10 MB se ejecuta localmente.",
   "demo.geo.how1": "El mapa muestra cuántas especies se esperan en cada zona. Arrastra el control de semana o pulsa reproducir para seguir las estaciones.",
   "demo.geo.how1Title": "Mira dónde hay especies",
   "demo.geo.how2": "Mira qué especies se esperan allí y cuándo aparecen a lo largo del año.",

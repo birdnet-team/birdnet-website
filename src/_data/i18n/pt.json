@@ -1024,7 +1024,7 @@
   "demo.geo.downloading": "A carregar o geomodelo… {pct}",
   "demo.geo.downloadingModel": "A transferir o geomodelo: {pct}",
   "demo.geo.featured": "Espécies em destaque",
-  "demo.geo.hint": "O Geomodelo BirdNET+ V3.0.5 prevê quais de 10 926 espécies ocorrem num local em cada uma das 48 semanas; o modelo de 7 MB corre localmente.",
+  "demo.geo.hint": "O Geomodelo BirdNET+ V4.0 prevê quais de 11 655 espécies ocorrem num local em cada uma das 48 semanas; o modelo de 10 MB corre localmente.",
   "demo.geo.how1": "O mapa mostra quantas espécies são esperadas em cada zona. Arrasta o controlo da semana ou carrega em reproduzir para acompanhar as estações.",
   "demo.geo.how1Title": "Vê onde estão as espécies",
   "demo.geo.how2": "Vê as espécies esperadas ali e quando ocorrem ao longo do ano.",

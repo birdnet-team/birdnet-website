@@ -1024,7 +1024,7 @@
   "demo.geo.downloading": "Caricamento del geomodello… {pct}",
   "demo.geo.downloadingModel": "Download del geomodello: {pct}",
   "demo.geo.featured": "Specie in evidenza",
-  "demo.geo.hint": "Il geomodello BirdNET+ V3.0.5 prevede quali delle 10.926 specie sono presenti in un luogo in ognuna delle 48 settimane; il modello da 7 MB funziona in locale.",
+  "demo.geo.hint": "Il geomodello BirdNET+ V4.0 prevede quali delle 11.655 specie sono presenti in un luogo in ognuna delle 48 settimane; il modello da 10 MB funziona in locale.",
   "demo.geo.how1": "La mappa mostra quante specie sono attese in ogni area. Trascina il cursore della settimana o premi play per seguire le stagioni.",
   "demo.geo.how1Title": "Scopri dove sono le specie",
   "demo.geo.how2": "Scopri quali specie sono attese lì e quando sono presenti durante l'anno.",

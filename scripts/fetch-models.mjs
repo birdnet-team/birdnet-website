@@ -3,8 +3,8 @@
  * Fetch and prepare the ONNX models for the browser demo (/demo/).
  *
  * The models are too large to keep in this repository, so they are pulled
- * from a pinned Zenodo record and a pinned BirdBox commit at build time,
- * verified by SHA-256, and written to _models/dist/ (gitignored). Eleventy copies that folder to
+ * from a pinned Zenodo record, a pinned geomodel release and a pinned BirdBox
+ * commit at build time, verified by SHA-256, and written to _models/dist/ (gitignored). Eleventy copies that folder to
  * /models/ in the built site. Downloads are cached in _models/upstream/, so
  * repeated builds are offline and fast; CI caches the whole _models folder.
  *
@@ -13,7 +13,9 @@
  *   v3/names/<lang>.json  localized common names, aligned with labels.json
  *   geo/<model>.onnx      geomodel with its species embedding exposed
  *                         as an extra graph output (weights untouched)
- *   geo/head.bin          fp16 weights + fp32 bias of the final species layer
+ *   geo/head.bin          the final species layer and the score curve after it:
+ *                         int8 weights, then fp32 scale, bias, curve offset,
+ *                         floor and cap per species
  *   geo/labels.json       geomodel output index -> V3 label index (joined by BirdNET ID)
  *   birdbox/<model>.spectrogram.onnx, birdbox/<model>.detect.onnx
  *                         the two streaming graphs stored in the BirdBox model:
@@ -38,19 +40,22 @@ const DIST = join(OUT, 'dist');
 const FORCE = process.argv.includes('--force');
 
 // Pinned upstream sources. Bump the record or commit (and the expected hashes) to update.
-// BirdNET+ V3.0 model files: audio model, geomodel and taxonomy (version 3.0.1 of the record)
+// BirdNET+ V3.0 model files: audio model and taxonomy (version 3.0.1 of the record)
 const ZENODO = { record: '24362980' };
+// The geomodel is a release asset; a release can be edited, so the hashes below are what pins it
+const GEOMODEL = { repo: 'birdnet-team/geomodel', tag: 'v4.0' };
 const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: 'd425631b8d913e4eaf719b024ec8346707f464ff' };
 
 const zenodo = name => `https://zenodo.org/api/records/${ZENODO.record}/files/${encodeURIComponent(name)}/content`;
+const release = (src, name) => `https://github.com/${src.repo}/releases/download/${src.tag}/${encodeURIComponent(name)}`;
 const raw = (src, path) => `https://raw.githubusercontent.com/${src.repo}/${src.commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 // The pruned FP16 audio model uses one of the model's three classifier heads: 69 MB instead of 166 MB
 const V3_MODEL = 'BirdNET+_V3.0_Global_12K_FP16_pruned.onnx';
 const V3_LABELS = 'BirdNET+_V3.0_Global_12K_Labels.csv';
-const GEO_ZIP = 'BirdNET+_Geomodel_V3.0.5_Global_14K.zip';
-const GEO_MODEL = 'BirdNET+_Geomodel_V3.0.5_Global_14K_FP16.onnx';
-const GEO_LABELS = 'BirdNET+_Geomodel_V3.0.5_Global_14K_Labels.txt';
+// The INT8 geomodel stores its weights as int8 and computes in float32: 10 MB instead of 38 MB
+const GEO_MODEL = 'BirdNET+_Geomodel_V4.0_Global_17K_INT8.onnx';
+const GEO_LABELS = 'BirdNET+_Geomodel_V4.0_Global_17K_Labels.txt';
 const TAXONOMY_ZIP = 'BirdNET+_Taxonomy_v0.5-Nov2026.zip';
 const TAXONOMY_CSV = 'BirdNET+_Taxonomy_v0.5-Nov2026.csv';
 const BIRDBOX_MODEL = 'Just-Bird_fp16.onnx';
@@ -58,7 +63,8 @@ const BIRDBOX_MODEL = 'Just-Bird_fp16.onnx';
 const FILES = {
   v3Model: { url: zenodo(V3_MODEL), name: V3_MODEL, sha256: 'feadeccc84feb021aeb9c51ec5288f6f5bd7065fe3773e2d48a69ea8a26b412a' },
   v3Labels: { url: zenodo(V3_LABELS), name: V3_LABELS, sha256: '88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640' },
-  geoZip: { url: zenodo(GEO_ZIP), name: GEO_ZIP, sha256: '3c1a7c36cc998596fa71688e0eab4fc3b08a663546feaa03c503b1ee1fefb41c' },
+  geoModel: { url: release(GEOMODEL, GEO_MODEL), name: GEO_MODEL, sha256: '2fb2e30c276dbc67015d1b89e2daf8726525a3bc834ee9d641650846e15b6641' },
+  geoLabels: { url: release(GEOMODEL, GEO_LABELS), name: GEO_LABELS, sha256: 'd29ac5169565bc26c89ec406bc969937622f0e41500ef9a40b959a1ec5e83615' },
   taxonomyZip: { url: zenodo(TAXONOMY_ZIP), name: TAXONOMY_ZIP, sha256: '433f0d19aabdd5c67a26501d05b8826ad23af4c33149771b5d908c7efa7e4fd1' },
   birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a74cee9f5c2cfb1f79e201df1bb669f544f5225a56f3d01448716fba7129e71f' },
 };
@@ -264,13 +270,15 @@ function parseTensor(buf, f) {
 }
 
 /**
- * Expose the input of the final species layer (Gemm -> Sigmoid) as an
- * additional graph output, and return that layer's weights. Running the
- * patched graph yields the original probabilities plus an embedding per
- * location, from which any single species can be scored cheaply in JS.
+ * Expose the input of the final species layer as an additional graph output, and
+ * return that layer and the score curve after it. Running the patched graph yields
+ * the original scores plus an embedding per location, from which any single species
+ * can be scored cheaply in JS (scoreCells in geo-service.js).
  *
- * The FP16 geomodel is mixed precision: the layer's weights are stored in
- * half precision and cast to float32 in the graph, where the layer runs.
+ * The end of the V4.0 graph, per species:
+ *   logit = Gemm(embedding, W, bias)          W = int8 weights x scale (DequantizeLinear)
+ *   z     = offset - slope * softplus(-logit)
+ *   score = sigmoid(min(max(z, floor), cap))
  */
 function patchGeomodel(model) {
   const graphField = [...fields(model)].find(f => f.field === 7);
@@ -278,22 +286,52 @@ function patchGeomodel(model) {
   const graph = model.subarray(graphField.valueStart, graphField.valueEnd);
   const nodes = [], tensors = new Map();
   for (const f of fields(graph)) {
-    if (f.field === 1) nodes.push(parseNode(graph, f));
+    if (f.field === 1) nodes.push({ ...parseNode(graph, f), field: f });
     else if (f.field === 5) { const t = parseTensor(graph, f); tensors.set(t.name, t); }
   }
+  const producer = new Map(nodes.flatMap(n => n.outputs.map(o => [o, n])));
+  // The node of type `op` that makes tensor `name`
+  const made = (name, op) => {
+    const n = producer.get(name);
+    if (n?.op !== op) throw new Error(`Geomodel: expected ${op} to produce ${name}, found ${n?.op || 'no node'}`);
+    return n;
+  };
+  const FLOAT = 1, INT8 = 3;
+  // A float32 initializer with one value per species, or the single value of a Constant node
+  const floats = (name, count) => {
+    let t = tensors.get(name);
+    if (!t && producer.get(name)?.op === 'Constant') {
+      const { field } = producer.get(name);
+      for (const a of fields(graph, field.valueStart, field.valueEnd)) {
+        if (a.field !== 5) continue;   // AttributeProto, field 5 = t (a tensor)
+        const v = [...fields(graph, a.valueStart, a.valueEnd)].find(x => x.field === 5);
+        if (v) t = parseTensor(graph, v);
+      }
+    }
+    if (!t?.raw || t.dataType !== FLOAT || t.raw.length !== count * 4) throw new Error(`Geomodel: ${name} is not ${count} float32 value(s)`);
+    return t.raw;
+  };
+
   const sigmoid = nodes.filter(n => n.op === 'Sigmoid');
   if (sigmoid.length !== 1) throw new Error(`Geomodel: expected one Sigmoid, found ${sigmoid.length}`);
-  const gemm = nodes.find(n => n.op === 'Gemm' && n.outputs[0] === sigmoid[0].inputs[0]);
-  if (!gemm) throw new Error('Geomodel: final Gemm not found');
+  const min = made(sigmoid[0].inputs[0], 'Min'), max = made(min.inputs[0], 'Max'), sub = made(max.inputs[0], 'Sub');
+  const mul = made(sub.inputs[1], 'Mul'), softplus = made(mul.inputs[0], 'Softplus'), neg = made(softplus.inputs[0], 'Neg');
+  const gemm = made(neg.inputs[0], 'Gemm');
   const [featureName, weightName, biasName] = gemm.inputs;
-  const cast = nodes.find(n => n.op === 'Cast' && n.outputs[0] === weightName);
-  const W = tensors.get(cast ? cast.inputs[0] : weightName), B = tensors.get(biasName);
-  const FLOAT = 1, FLOAT16 = 10;
-  if (!cast || !W?.raw || !B?.raw || W.dataType !== FLOAT16 || B.dataType !== FLOAT) throw new Error('Geomodel: unexpected head weight layout');
+  const [quantName, scaleName, zeroName] = made(weightName, 'DequantizeLinear').inputs;
+  const W = tensors.get(quantName), zero = tensors.get(zeroName);
+  if (!W?.raw || W.dataType !== INT8 || W.dims.length !== 2) throw new Error('Geomodel: unexpected head weight layout');
   const [numSpecies, featureDim] = W.dims;
-  if (W.raw.length !== numSpecies * featureDim * 2 || B.raw.length !== numSpecies * 4) throw new Error('Geomodel: unexpected head weight size');
+  if (W.raw.length !== numSpecies * featureDim || W.raw.length % 4) throw new Error('Geomodel: unexpected head weight size');
+  // One scale per species (the weight's rows; floats() checks the count); the demo assumes zero points of 0
+  if (!zero?.raw || zero.raw.length !== numSpecies || zero.raw.some(z => z !== 0)) throw new Error('Geomodel: head weights have nonzero zero points');
+  const head = Buffer.concat([
+    W.raw, floats(scaleName, numSpecies), floats(biasName, numSpecies),
+    floats(sub.inputs[0], numSpecies), floats(max.inputs[1], numSpecies), floats(min.inputs[1], numSpecies),
+  ]);
+  const curveSlope = floats(mul.inputs[1], 1).readFloatLE(0);
   const patched = addGraphOutput(model, featureName, FLOAT, ['batch', featureDim]);
-  return { model: patched, featureName, numSpecies, featureDim, head: Buffer.concat([W.raw, B.raw]) };
+  return { model: patched, featureName, numSpecies, featureDim, head, curveSlope };
 }
 
 /**
@@ -526,14 +564,13 @@ async function main() {
 
   // --- Geomodel ----------------------------------------------------------
   // Its classes join to the audio model's by BirdNET ID. Each model has species the other lacks.
-  const geoFiles = unzip(paths.geoZip, [GEO_MODEL, GEO_LABELS]);
-  const geoLabels = geoFiles[GEO_LABELS].toString('utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
+  const geoLabels = readFileSync(paths.geoLabels, 'utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
   const v3Index = new Map(labels.map((l, i) => [l.birdnet_id, i]));
   const geoToV3 = geoLabels.map(([id]) => v3Index.get(id) ?? -1);
   const v3ToGeo = new Array(labels.length).fill(-1);
   geoToV3.forEach((v, g) => { if (v >= 0) v3ToGeo[v] = g; });
 
-  const patched = patchGeomodel(geoFiles[GEO_MODEL]);
+  const patched = patchGeomodel(readFileSync(paths.geoModel));
   if (patched.numSpecies !== geoLabels.length) throw new Error('Geomodel: label count does not match head size');
 
   writeIfChanged(join(DIST, 'v3', V3_MODEL), readFileSync(paths.v3Model));
@@ -580,6 +617,7 @@ async function main() {
   const manifest = {
     sources: {
       zenodo: `https://zenodo.org/records/${ZENODO.record}`,
+      geomodel: `https://github.com/${GEOMODEL.repo}/releases/tag/${GEOMODEL.tag}`,
       birdbox: `https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
     },
     v3: {
@@ -597,17 +635,17 @@ async function main() {
       output: 'predictions',
     },
     geo: {
-      name: 'BirdNET+ Geomodel V3.0.5 Global 14K (FP16)',
-      version: '3.0.5',
+      name: 'BirdNET+ Geomodel V4.0 Global 17K (INT8)',
+      version: '4.0',
       species: geoLabels.length,
       shared: geoToV3.filter(v => v >= 0).length,   // species the audio model has too
       model: entry(`geo/${GEO_MODEL}`),
-      head: { ...entry('geo/head.bin'), featureDim: patched.featureDim, numSpecies: patched.numSpecies, weights: 'float16', bias: 'float32' },
+      head: { ...entry('geo/head.bin'), featureDim: patched.featureDim, numSpecies: patched.numSpecies, weights: 'int8', curveSlope: patched.curveSlope },
       labels: entry('geo/labels.json'),
       input: 'input',
       output: 'probabilities',
       features: patched.featureName,
-      defaultThreshold: 0.03,
+      defaultThreshold: 0.1,   // the line the release recommends
     },
     birdbox: {
       name: 'BirdBox Just-Bird (FP16)',
