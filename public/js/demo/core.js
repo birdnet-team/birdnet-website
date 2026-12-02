@@ -194,7 +194,7 @@ export function workerCount(kind) {
     else if (memoryGB && memoryGB <= 4) n = Math.min(n, 2);
     else if (!memoryGB) n = Math.min(n, 2);   // Firefox and Safari do not say how much memory there is
   } else if (kind === 'geo') {
-    if (mobile) n = Math.min(n, 2);
+    if (mobile) n = 1;   // next to the audio model, a phone has no room for more
   } else {
     n = 1;
   }

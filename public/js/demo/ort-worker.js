@@ -72,7 +72,7 @@ async function runGeo(msg) {
     return [{ probs }, [probs.buffer]];
   }
   // Grid mode: species embedding per row plus species counts per threshold
-  // and taxon class, so the map never has to move full probability tables.
+  // and taxon class, so the map never has to move full score tables.
   const out = await session.run({ [config.input]: input }, [config.output, config.features]);
   const probs = out[config.output].data;
   const features = own(out[config.features].data);

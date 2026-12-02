@@ -23,21 +23,26 @@ with [ONNX Runtime Web](https://onnxruntime.ai/) (WASM, self-hosted under
 `/vendor/onnxruntime-web/`), plus the previous BirdNET V2.4 demo with
 TensorFlow.js. Inference runs in a pool of web workers; nothing is uploaded.
 
-The ONNX models are too large for this repository. `npm run build` and
-`npm run serve` call `npm run fetch-models` first, which downloads them,
-checks their SHA-256, derives label and species-name files, and writes
-everything to `_models/` (gitignored). Eleventy publishes that folder as
-`/models/`, and the deploy workflow caches it.
+`npm run build` and `npm run serve` call `npm run fetch-models` first, which
+collects the ONNX models, checks their SHA-256, derives label and species-name
+files, and writes everything to `_models/` (gitignored), each model with its
+license and acceptable use files. Eleventy publishes that folder as `/models/`,
+and the deploy workflow caches it.
 
-- BirdNET+ V3.0 Global 12K (the pruned FP16 ONNX model, 69 MB) and the BirdNET+
-  Taxonomy come from the Zenodo record
-  [BirdNET+ V3.0 model files](https://zenodo.org/records/24362980), version 3.0.1.
+- BirdNET+ V3.0 Global 12K (the pruned FP16 ONNX model, 69 MB), its labels and
+  the BirdNET+ Taxonomy are in `models-lfs/`, stored with
+  [Git LFS](https://git-lfs.com). They are unchanged copies from the Zenodo record
+  [BirdNET+ V3.0 model files](https://zenodo.org/records/24362980), version 3.0.1;
+  Zenodo refuses the build script's downloads, so they are kept here, with the
+  record's `MODEL_LICENSE.txt` and `ACCEPTABLE_USE.txt`. Install Git LFS before
+  you clone (`git lfs install`), or run `git lfs pull` afterwards.
 - BirdNET+ Geomodel V4.0 Global 17K (the INT8 ONNX model, 10 MB) comes from the
   [v4.0 release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) of the geomodel.
 - BirdBox comes from a pinned commit of [BirdBox](https://github.com/birdnet-team/BirdBox).
 
-To update a model, change the record, release or commit and the hashes in
-`scripts/fetch-models.mjs`. The first build downloads about 180 MB.
+To update a model, replace the file in `models-lfs/` or change the release or
+commit, and update the hashes in `scripts/fetch-models.mjs`. The first build
+downloads about 30 MB; the clone brings another 150 MB from Git LFS.
 
 The two BirdNET+ models join by BirdNET ID. The audio model has 11,709 species
 and 16 non-animal sound classes; the geomodel knows 11,655 of these species.
@@ -135,7 +140,7 @@ them only after map consent. Keep attribution visible and do not prefetch tiles.
 ## License
 
 - **Source Code**: The source code for this project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
-- **Models**: The BirdNET V2.4 model in this repository is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel, downloaded at build time, are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy: `MODEL_LICENSE.txt` and `ACCEPTABLE_USE.txt` in the [Zenodo record](https://zenodo.org/records/24362980) for the audio model, `LICENSE-MODELS.md` and `ACCEPTABLE_USE.md` in the [geomodel release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) for the Geomodel.
+- **Models**: The BirdNET V2.4 model in this repository is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel, downloaded at build time, are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy: `MODEL_LICENSE.txt` and `ACCEPTABLE_USE.txt` in [`models-lfs/`](models-lfs/) for the audio model (from its [Zenodo record](https://zenodo.org/records/24362980)), `LICENSE-MODELS.md` and `ACCEPTABLE_USE.md` in the [geomodel release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) for the Geomodel. The BirdNET+ Taxonomy in `models-lfs/` carries its own `LICENSE-DATA.md` inside the zip. The BirdBox model weights, also downloaded at build time, are licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html); see the [BirdBox licensing notice](https://github.com/birdnet-team/BirdBox/blob/main/NOTICE.md). The built site publishes these files next to each model, under `/models/v3/`, `/models/geo/` and `/models/birdbox/`.
 
 Please ensure you review and adhere to the specific license terms provided with each model.
 
