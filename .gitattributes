@@ -1,0 +1,5 @@
+# Bundled model files: kept byte for byte (no line-ending conversion); the large ones in Git LFS
+models-lfs/** -text
+models-lfs/*.onnx filter=lfs diff=lfs merge=lfs -text
+models-lfs/*.zip filter=lfs diff=lfs merge=lfs -text
+models-lfs/*.csv filter=lfs diff=lfs merge=lfs -text

@@ -2,33 +2,44 @@
 /**
  * Fetch and prepare the ONNX models for the browser demo (/demo/).
  *
- * The models are too large to keep in this repository, so they are pulled
- * from pinned upstream commits at build time, verified by SHA-256, and
- * written to _models/dist/ (gitignored). Eleventy copies that folder to
- * /models/ in the built site. Downloads are cached in _models/upstream/, so
- * repeated builds are offline and fast; CI caches the whole _models folder.
+ * The BirdNET+ V3.0 audio model, its labels and the taxonomy are in this
+ * repository under models-lfs/ (Git LFS), unchanged from their Zenodo record.
+ * The geomodel and BirdBox are pulled from a pinned release and a pinned
+ * commit at build time. Everything is verified by SHA-256 and written to
+ * _models/dist/ (gitignored). Eleventy copies that folder to /models/ in the
+ * built site. Downloads are cached in _models/upstream/, so repeated builds
+ * are offline and fast; CI caches the whole _models folder, and so fetches
+ * from LFS only when this script changes.
  *
  * Derived files:
  *   v3/labels.json        species table for the V3.0 audio model
  *   v3/names/<lang>.json  localized common names, aligned with labels.json
- *   geo/<model>.onnx      geomodel with its 128-d species embedding exposed
+ *   geo/<model>.onnx      geomodel with its species embedding exposed
  *                         as an extra graph output (weights untouched)
- *   geo/head.bin          fp16 weights + bias of the final species layer
- *   geo/labels.json       geomodel output index -> V3 label index
+ *   geo/head.bin          the final species layer and the score curve after it:
+ *                         int8 weights, then fp32 scale, bias, curve offset,
+ *                         floor and cap per species
+ *   geo/labels.json       geomodel output index -> V3 label index (joined by BirdNET ID)
  *   birdbox/<model>.spectrogram.onnx, birdbox/<model>.detect.onnx
  *                         the two streaming graphs stored in the BirdBox model:
  *                         audio to spectrogram frames, and frames to the boxes
  *                         of each 3 s window, which takes each window's noise
  *                         floor as an input (weights untouched)
+ *   v3/, geo/, birdbox/   each model's license and acceptable use files, as
+ *                         published with it, and MODIFICATIONS.txt: what this
+ *                         script changed, when, and where its source is
+ *                         (manifest: licenses)
  *   manifest.json         sizes and SHA-256 of everything the demo loads
  *
  * Usage: node scripts/fetch-models.mjs [--force]
  */
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { closeSync, copyFileSync, createReadStream, existsSync, openSync, readSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, '_models');
@@ -36,30 +47,61 @@ const UPSTREAM = join(OUT, 'upstream');
 const DIST = join(OUT, 'dist');
 const FORCE = process.argv.includes('--force');
 
-// Pinned upstream sources. Bump the commit (and the expected hashes) to update.
-const LIVE_APP = { repo: 'birdnet-team/birdnet-live-app', commit: '351310119bd17fe9c2149051055e810903e007e1' };
-const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '24632a5560f6fd93959c2de157e94471be8ea0e7' };
+// Pinned upstream sources. Bump the release or commit (and the expected hashes) to update.
+// BirdNET+ V3.0 model files: audio model and taxonomy (version 3.0.1 of the record). Zenodo
+// refuses this script's requests (HTTP 403), so the files are kept in models-lfs/, unchanged.
+const ZENODO = { record: '24362980' };
+const LFS_DIR = 'models-lfs';
+// The geomodel is a release asset; a release can be edited, so the hashes below are what pins it
+const GEOMODEL = { repo: 'birdnet-team/geomodel', tag: 'v4.0', commit: 'f7b140f0b8cbb5effa3ef46af412348d9df43247' };
+// The repository of the BirdNET+ Taxonomy, for the code license its data license refers to (tag v0.5-Nov2026)
+const TAXONOMY_REPO = { repo: 'birdnet-team/birdnet-taxonomy', commit: '575bb55674fc4a14467ceda39a334be0fb6ea59e' };
+// This repository and the day the changes this script makes to the models were last revised:
+// both are stated in the MODIFICATIONS.txt published with each model
+const WEBSITE = 'https://github.com/birdnet-team/birdnet-website';
+const MODIFIED = '2026-12-02';
+const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '715140e778e7e0fe89f3d3fbffd5af8809e0478e' };
 
+const release = (src, name) => `https://github.com/${src.repo}/releases/download/${src.tag}/${encodeURIComponent(name)}`;
 const raw = (src, path) => `https://raw.githubusercontent.com/${src.repo}/${src.commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
-// Git LFS objects are served from media.githubusercontent.com
-const lfs = (src, path) => `https://media.githubusercontent.com/media/${src.repo}/${src.commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
-const V3_MODEL = 'BirdNET+_V3.0-preview3.1_Global_10K-pruned_FP16.onnx';
-const V3_LABELS = 'BirdNET+_V3.0-preview3.1_Global_10K-pruned_Labels.csv';
-const GEO_MODEL = 'BirdNET+_Geomodel_V3.0.4_Global_10K-pruned_FP16.onnx';
-const GEO_LABELS = 'BirdNET+_Geomodel_V3.0.4_Global_10K-pruned_Labels.txt';
+// The pruned FP16 audio model uses one of the model's three classifier heads: 69 MB instead of 166 MB
+const V3_MODEL = 'BirdNET+_V3.0_Global_12K_FP16_pruned.onnx';
+const V3_LABELS = 'BirdNET+_V3.0_Global_12K_Labels.csv';
+// The INT8 geomodel stores its weights as int8 and computes in float32: 10 MB instead of 38 MB
+const GEO_MODEL = 'BirdNET+_Geomodel_V4.0_Global_17K_INT8.onnx';
+const GEO_LABELS = 'BirdNET+_Geomodel_V4.0_Global_17K_Labels.txt';
+const TAXONOMY_ZIP = 'BirdNET+_Taxonomy_v0.5-Nov2026.zip';
+const TAXONOMY_CSV = 'BirdNET+_Taxonomy_v0.5-Nov2026.csv';
+const TAXONOMY_LICENSE = 'LICENSE-DATA.md';
+// License and acceptable use of the audio model, from the Zenodo record; plain files in models-lfs/
+const V3_LICENSES = ['MODEL_LICENSE.txt', 'ACCEPTABLE_USE.txt'];
 const BIRDBOX_MODEL = 'Just-Bird_fp16.onnx';
 
 const FILES = {
-  v3Model: { url: lfs(LIVE_APP, `assets/models/${V3_MODEL}`), name: V3_MODEL, sha256: '306e74f3edc5b95acc6e87ea7f3f1c701fdc0b18ec868b7615208cd6fc2f9457' },
-  v3Labels: { url: raw(LIVE_APP, `assets/models/${V3_LABELS}`), name: V3_LABELS },
-  geoModel: { url: lfs(LIVE_APP, `assets/models/${GEO_MODEL}`), name: GEO_MODEL, sha256: '198adb7bcb3cf03341ffa51fbfa7b2d295e5cd900ba09183dcfdbf6d12b5c63b' },
-  geoLabels: { url: raw(LIVE_APP, `assets/models/${GEO_LABELS}`), name: GEO_LABELS },
-  taxonomy: { url: raw(LIVE_APP, 'assets/models/taxonomy.csv'), name: 'taxonomy.csv' },
-  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: '34b5720cb4fb65d5201d9e9d7cecd3b670d4838552d2a84a6843964407f7e057' },
+  v3Model: { lfs: true, name: V3_MODEL, sha256: 'feadeccc84feb021aeb9c51ec5288f6f5bd7065fe3773e2d48a69ea8a26b412a' },
+  v3Labels: { lfs: true, name: V3_LABELS, sha256: '88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640' },
+  geoModel: { url: release(GEOMODEL, GEO_MODEL), name: GEO_MODEL, sha256: '2fb2e30c276dbc67015d1b89e2daf8726525a3bc834ee9d641650846e15b6641' },
+  geoLabels: { url: release(GEOMODEL, GEO_LABELS), name: GEO_LABELS, sha256: 'd29ac5169565bc26c89ec406bc969937622f0e41500ef9a40b959a1ec5e83615' },
+  taxonomyZip: { lfs: true, name: TAXONOMY_ZIP, sha256: '433f0d19aabdd5c67a26501d05b8826ad23af4c33149771b5d908c7efa7e4fd1' },
+  geoLicense: { url: release(GEOMODEL, 'LICENSE-MODELS.md'), name: 'Geomodel_LICENSE-MODELS.md', sha256: 'c61a126ce3b9005b3ec0a74bd921f31214f0bec564f9067305d59e7c007796ca' },
+  // The license files name a LICENSE next to them (each repository's code license)
+  geoCodeLicense: { url: raw(GEOMODEL, 'LICENSE'), name: 'Geomodel_LICENSE', sha256: '4401f78367c336784ab11c40358b56fe4c42eaaea233578952a1025ee1c47893' },
+  taxonomyCodeLicense: { url: raw(TAXONOMY_REPO, 'LICENSE'), name: 'Taxonomy_LICENSE', sha256: '7cc5572eafcd9daa7dbd3dd16855da967e9336d3a7adeea9b0b7046850ea4848' },
+  birdboxCodeLicense: { url: raw(BIRDBOX, 'LICENSE'), name: 'BirdBox_LICENSE', sha256: 'e99b0ed0ab9ebd8cf7e8d35339eeeb6eabd3b9aee0c2deafaa0aeeb07e3db531' },
+  geoUse: { url: release(GEOMODEL, 'ACCEPTABLE_USE.md'), name: 'Geomodel_ACCEPTABLE_USE.md', sha256: 'acef17f7e6fc94463b2d9e4614d37f38448a332bbdb48e73a4a286941c492272' },
+  // The BirdBox weights are AGPL-3.0 (NOTICE.md says which license covers what)
+  birdboxNotice: { url: raw(BIRDBOX, 'NOTICE.md'), name: 'BirdBox_NOTICE.md', sha256: 'b0b59f9bd2960baf406e74a20b0f23224fe91824166548fbc7198d42795dbca7' },
+  birdboxLicense: { url: raw(BIRDBOX, 'LICENSE-AGPL-3.0'), name: 'BirdBox_LICENSE-AGPL-3.0', sha256: '8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef' },
+  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a74cee9f5c2cfb1f79e201df1bb669f544f5225a56f3d01448716fba7129e71f' },
 };
 
-// Species name languages shipped with the demo (taxonomy.csv column suffix).
+// Species groups in the order the demo lists them (labels column taxon_group). The
+// model's non-animal classes (gun, chainsaw, siren, ...) form one group, Sound.
+const CLASS_ORDER = ['Aves', 'Amphibia', 'Insecta', 'Arachnida', 'Mammalia', 'Reptilia', 'Actinopterygii', 'Sound'];
+const SOUND_GROUPS = new Set(['Anthropogenic', 'Geophony', 'Music']);
+
+// Species name languages shipped with the demo (labels column suffix).
 // Columns with poor coverage are left out; missing names fall back to English.
 const NAME_LANGS = ['en', 'de', 'es', 'fr', 'it', 'pt', 'pt_PT', 'nl', 'pl', 'ru', 'cs', 'sk', 'sv', 'da', 'no', 'fi',
   'uk', 'tr', 'ja', 'zh-CN', 'ca', 'bg', 'sr', 'hr', 'lt', 'et', 'cy', 'fa'];
@@ -78,7 +120,48 @@ function sha256File(path) {
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex');
 
+/** True if the file is a Git LFS pointer: the repository was checked out without its LFS objects. */
+function isLfsPointer(path) {
+  if (statSync(path).size > 1024) return false;
+  const fd = openSync(path, 'r'), head = Buffer.alloc(40);
+  try { readSync(fd, head, 0, 40, 0); } finally { closeSync(fd); }
+  return head.toString('utf8').startsWith('version https://git-lfs');
+}
+
+/**
+ * A file kept in models-lfs/. A checkout with LFS has the file itself. One without (the
+ * deploy workflow) has a pointer: the file is then pulled from LFS once and copied to
+ * _models/upstream/, which CI caches, so later builds need no LFS download.
+ */
+async function bundled(file) {
+  const rel = `${LFS_DIR}/${file.name}`, path = join(ROOT, rel), cached = join(UPSTREAM, file.name);
+  if (!existsSync(path)) throw new Error(`${rel} is missing`);
+  const check = async p => {
+    const got = await sha256File(p);
+    if (got !== file.sha256) throw new Error(`${rel}: SHA-256 mismatch (got ${got}, expected ${file.sha256})`);
+    return p;
+  };
+  if (!isLfsPointer(path)) return check(path);
+  if (!FORCE && existsSync(cached) && (await sha256File(cached)) === file.sha256) return cached;
+  process.stdout.write(`  pulling ${file.name} from Git LFS ... `);
+  try {
+    execFileSync('git', ['lfs', 'pull', `--include=${rel}`], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (err) {
+    console.log('failed');
+    throw new Error(`Could not pull ${rel} from Git LFS (is git-lfs installed? run "git lfs install", then "git lfs pull"): ${String(err.stderr || err.message).trim()}`);
+  }
+  if (isLfsPointer(path)) {
+    console.log('failed');
+    throw new Error(`${rel} is still a Git LFS pointer after "git lfs pull": Git LFS is not set up for this checkout. Run "git lfs install", then "git lfs pull"`);
+  }
+  await check(path);
+  copyFileSync(path, cached);
+  console.log(`${(statSync(path).size / 1048576).toFixed(1)} MB`);
+  return cached;
+}
+
 async function download(file) {
+  if (file.lfs) return bundled(file);
   const dest = join(UPSTREAM, file.name);
   const meta = dest + '.url';
   // Cached copies are only trusted for the same pinned URL (and hash, if known)
@@ -132,6 +215,50 @@ function parseCsv(text, delimiter = ',') {
   if (field !== '' || row.length) { row.push(field); rows.push(row); }
   const [header, ...data] = rows;
   return data.map(r => Object.fromEntries(header.map((h, i) => [h.trim(), (r[i] ?? '').trim()])));
+}
+
+/* ------------------------------------------------------------------ */
+/* Zip reader                                                          */
+/* ------------------------------------------------------------------ */
+
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Files of a zip archive by base name, each checked against its CRC-32.
+ * Reads the central directory; archives over 4 GB (zip64) are not supported.
+ */
+function unzip(path, names) {
+  const buf = readFileSync(path);
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) throw new Error(`${basename(path)}: not a zip archive`);
+  const out = {};
+  let pos = buf.readUInt32LE(eocd + 16);
+  for (let n = buf.readUInt16LE(eocd + 10); n > 0; n--) {
+    if (buf.readUInt32LE(pos) !== 0x02014b50) throw new Error(`${basename(path)}: broken zip directory`);
+    const method = buf.readUInt16LE(pos + 10), crc = buf.readUInt32LE(pos + 16), size = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28), local = buf.readUInt32LE(pos + 42);
+    const name = basename(buf.toString('utf8', pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + buf.readUInt16LE(pos + 30) + buf.readUInt16LE(pos + 32);
+    if (!names.includes(name)) continue;
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const packed = buf.subarray(start, start + size);
+    const data = method === 0 ? Buffer.from(packed) : method === 8 ? inflateRawSync(packed) : null;
+    if (!data) throw new Error(`${basename(path)}: ${name} uses an unsupported compression`);
+    if (crc32(data) !== crc) throw new Error(`${basename(path)}: ${name} is damaged`);
+    out[name] = data;
+  }
+  for (const name of names) if (!out[name]) throw new Error(`${basename(path)}: no ${name}`);
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -211,10 +338,15 @@ function parseTensor(buf, f) {
 }
 
 /**
- * Expose the input of the final species layer (Gemm -> Sigmoid) as an
- * additional fp16 graph output, and return that layer's weights. Running the
- * patched graph yields the original probabilities plus a 128-d embedding per
- * location, from which any single species can be scored cheaply in JS.
+ * Expose the input of the final species layer as an additional graph output, and
+ * return that layer and the score curve after it. Running the patched graph yields
+ * the original scores plus an embedding per location, from which any single species
+ * can be scored cheaply in JS (scoreCells in geo-service.js).
+ *
+ * The end of the V4.0 graph, per species:
+ *   logit = Gemm(embedding, W, bias)          W = int8 weights x scale (DequantizeLinear)
+ *   z     = offset - slope * softplus(-logit)
+ *   score = sigmoid(min(max(z, floor), cap))
  */
 function patchGeomodel(model) {
   const graphField = [...fields(model)].find(f => f.field === 7);
@@ -222,20 +354,52 @@ function patchGeomodel(model) {
   const graph = model.subarray(graphField.valueStart, graphField.valueEnd);
   const nodes = [], tensors = new Map();
   for (const f of fields(graph)) {
-    if (f.field === 1) nodes.push(parseNode(graph, f));
+    if (f.field === 1) nodes.push({ ...parseNode(graph, f), field: f });
     else if (f.field === 5) { const t = parseTensor(graph, f); tensors.set(t.name, t); }
   }
+  const producer = new Map(nodes.flatMap(n => n.outputs.map(o => [o, n])));
+  // The node of type `op` that makes tensor `name`
+  const made = (name, op) => {
+    const n = producer.get(name);
+    if (n?.op !== op) throw new Error(`Geomodel: expected ${op} to produce ${name}, found ${n?.op || 'no node'}`);
+    return n;
+  };
+  const FLOAT = 1, INT8 = 3;
+  // A float32 initializer with one value per species, or the single value of a Constant node
+  const floats = (name, count) => {
+    let t = tensors.get(name);
+    if (!t && producer.get(name)?.op === 'Constant') {
+      const { field } = producer.get(name);
+      for (const a of fields(graph, field.valueStart, field.valueEnd)) {
+        if (a.field !== 5) continue;   // AttributeProto, field 5 = t (a tensor)
+        const v = [...fields(graph, a.valueStart, a.valueEnd)].find(x => x.field === 5);
+        if (v) t = parseTensor(graph, v);
+      }
+    }
+    if (!t?.raw || t.dataType !== FLOAT || t.raw.length !== count * 4) throw new Error(`Geomodel: ${name} is not ${count} float32 value(s)`);
+    return t.raw;
+  };
+
   const sigmoid = nodes.filter(n => n.op === 'Sigmoid');
   if (sigmoid.length !== 1) throw new Error(`Geomodel: expected one Sigmoid, found ${sigmoid.length}`);
-  const gemm = nodes.find(n => n.op === 'Gemm' && n.outputs[0] === sigmoid[0].inputs[0]);
-  if (!gemm) throw new Error('Geomodel: final Gemm not found');
+  const min = made(sigmoid[0].inputs[0], 'Min'), max = made(min.inputs[0], 'Max'), sub = made(max.inputs[0], 'Sub');
+  const mul = made(sub.inputs[1], 'Mul'), softplus = made(mul.inputs[0], 'Softplus'), neg = made(softplus.inputs[0], 'Neg');
+  const gemm = made(neg.inputs[0], 'Gemm');
   const [featureName, weightName, biasName] = gemm.inputs;
-  const W = tensors.get(weightName), B = tensors.get(biasName);
-  const FLOAT16 = 10;
-  if (!W?.raw || !B?.raw || W.dataType !== FLOAT16 || B.dataType !== FLOAT16) throw new Error('Geomodel: unexpected head weight layout');
+  const [quantName, scaleName, zeroName] = made(weightName, 'DequantizeLinear').inputs;
+  const W = tensors.get(quantName), zero = tensors.get(zeroName);
+  if (!W?.raw || W.dataType !== INT8 || W.dims.length !== 2) throw new Error('Geomodel: unexpected head weight layout');
   const [numSpecies, featureDim] = W.dims;
-  const patched = addGraphOutput(model, featureName, FLOAT16, ['batch', featureDim]);
-  return { model: patched, featureName, numSpecies, featureDim, head: Buffer.concat([W.raw, B.raw]) };
+  if (W.raw.length !== numSpecies * featureDim || W.raw.length % 4) throw new Error('Geomodel: unexpected head weight size');
+  // One scale per species (the weight's rows; floats() checks the count); the demo assumes zero points of 0
+  if (!zero?.raw || zero.raw.length !== numSpecies || zero.raw.some(z => z !== 0)) throw new Error('Geomodel: head weights have nonzero zero points');
+  const head = Buffer.concat([
+    W.raw, floats(scaleName, numSpecies), floats(biasName, numSpecies),
+    floats(sub.inputs[0], numSpecies), floats(max.inputs[1], numSpecies), floats(min.inputs[1], numSpecies),
+  ]);
+  const curveSlope = floats(mul.inputs[1], 1).readFloatLE(0);
+  const patched = addGraphOutput(model, featureName, FLOAT, ['batch', featureDim]);
+  return { model: patched, featureName, numSpecies, featureDim, head, curveSlope };
 }
 
 /**
@@ -449,22 +613,29 @@ async function main() {
   mkdirSync(UPSTREAM, { recursive: true });
   const paths = {};
   for (const [key, file] of Object.entries(FILES)) paths[key] = await download(file);
+  // Downloads of earlier model versions would ride along in the build cache
+  const current = new Set(Object.values(FILES).flatMap(f => [f.name, `${f.name}.url`]));
+  for (const name of readdirSync(UPSTREAM)) if (!current.has(name)) rmSync(join(UPSTREAM, name));
 
   // --- V3.0 audio model + labels ---------------------------------------
-  const labels = parseCsv(readFileSync(paths.v3Labels, 'utf8'), ';');
-  labels.forEach((l, i) => { if (+l.idx !== i) throw new Error(`V3 labels: idx ${l.idx} at row ${i}`); });
-  const taxonomy = new Map(parseCsv(readFileSync(paths.taxonomy, 'utf8')).map(r => [r.scientific_name, r]));
-  const classes = [...new Set(labels.map(l => l.class))].sort();
+  const labels = parseCsv(readFileSync(paths.v3Labels, 'utf8'));
+  labels.forEach((l, i) => { if (+l.ix !== i) throw new Error(`V3 labels: ix ${l.ix} at row ${i}`); });
+  const groupOf = l => (SOUND_GROUPS.has(l.taxon_group) ? 'Sound' : l.taxon_group);
+  const present = new Set(labels.map(groupOf));
+  const classes = [...CLASS_ORDER.filter(c => present.has(c)), ...[...present].filter(c => !CLASS_ORDER.includes(c)).sort()];
+  const taxonomyFiles = unzip(paths.taxonomyZip, [TAXONOMY_CSV, TAXONOMY_LICENSE]);
+  const taxonomy = new Map(parseCsv(taxonomyFiles[TAXONOMY_CSV].toString('utf8')).map(r => [r.birdnet_id, r]));
   const v3Species = labels.map(l => {
-    const tax = taxonomy.get(l.sci_name) || {};
+    const tax = taxonomy.get(l.birdnet_id) || {};
     // [scientific name, English common name, class index, Xeno-canto name, eBird code]
-    return [l.sci_name, l.com_name, classes.indexOf(l.class), tax.xc_name || '', tax.ebird_code || ''];
+    return [l.scientific_name, l.common_name || l.scientific_name, classes.indexOf(groupOf(l)), tax.xc_name || '', l.ebird_code];
   });
 
   // --- Geomodel ----------------------------------------------------------
+  // Its classes join to the audio model's by BirdNET ID. Each model has species the other lacks.
   const geoLabels = readFileSync(paths.geoLabels, 'utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
-  const v3Index = new Map(labels.map((l, i) => [l.sci_name, i]));
-  const geoToV3 = geoLabels.map(([, sci]) => v3Index.get(sci) ?? -1);
+  const v3Index = new Map(labels.map((l, i) => [l.birdnet_id, i]));
+  const geoToV3 = geoLabels.map(([id]) => v3Index.get(id) ?? -1);
   const v3ToGeo = new Array(labels.length).fill(-1);
   geoToV3.forEach((v, g) => { if (v >= 0) v3ToGeo[v] = g; });
 
@@ -474,23 +645,23 @@ async function main() {
   writeIfChanged(join(DIST, 'v3', V3_MODEL), readFileSync(paths.v3Model));
   writeIfChanged(join(DIST, 'v3', 'labels.json'), JSON.stringify({ classes, species: v3Species, geoIndex: v3ToGeo }));
   // Offline fallback for species details when the taxonomy API is not reachable
-  // (it is same-origin only on birdnet.cornell.edu): [iNat ID, Wikipedia (en), photo author, license, source]
+  // (it is same-origin only on birdnet.cornell.edu): [iNat ID, Wikipedia (en), photo author, license, source].
+  // The taxonomy CSV has no Wikipedia links, so that field stays empty.
   writeIfChanged(join(DIST, 'v3', 'info.json'), JSON.stringify(labels.map(l => {
-    const tax = taxonomy.get(l.sci_name) || {};
-    return [+tax.inat_id || 0, tax.wikipedia_url_en || '', tax.image_author || '', tax.image_license || '', tax.image_source || ''];
+    const tax = taxonomy.get(l.birdnet_id) || {};
+    return [+l.inat_id || 0, '', tax.image_author || '', tax.image_license || '', tax.image_source || ''];
   })));
   const names = {};
   for (const lang of NAME_LANGS) {
-    const column = lang === 'en' ? 'common_name' : `common_name_${lang}`;
+    if (lang === 'en') continue;   // English is the base list itself
+    const column = `common_name_${lang}`;
     let found = 0;
     const list = labels.map(l => {
-      const name = (taxonomy.get(l.sci_name) || {})[column] || '';
+      const name = l[column] || '';
       if (name) found++;
       return name;
     });
     if (found / labels.length < MIN_NAME_COVERAGE) continue;
-    // English is the base list itself; other languages only store differences
-    if (lang === 'en') continue;
     writeIfChanged(join(DIST, 'v3', 'names', `${lang}.json`), JSON.stringify(list));
     names[lang] = { coverage: +(found / labels.length).toFixed(3) };
   }
@@ -498,7 +669,7 @@ async function main() {
   writeIfChanged(join(DIST, 'geo', GEO_MODEL), patched.model);
   writeIfChanged(join(DIST, 'geo', 'head.bin'), patched.head);
   writeIfChanged(join(DIST, 'geo', 'labels.json'), JSON.stringify({
-    species: geoLabels.map(([code, sci, com]) => [sci, com || sci, code]),
+    species: geoLabels.map(([id, sci, com]) => [sci, com || sci, id]),
     v3Index: geoToV3,
   }));
 
@@ -511,17 +682,94 @@ async function main() {
   writeIfChanged(join(DIST, 'birdbox', `${birdboxName}.spectrogram.onnx`), stream.spectrogram);
   writeIfChanged(join(DIST, 'birdbox', `${birdboxName}.detect.onnx`), stream.detect);
 
+  // --- Licenses -------------------------------------------------------------
+  // Each model is published with its license and acceptable use files next to it
+  // MODIFICATIONS.txt says what this script changed in the files next to it, when, and where the source is
+  const script = `${WEBSITE}/blob/main/scripts/fetch-models.mjs`;
+  const note = lines => [...lines, '', `Date of these changes: ${MODIFIED}.`, 'The source code that makes them is scripts/fetch-models.mjs of the BirdNET website:', script, `(repository: ${WEBSITE}).`, ''].join('\n');
+  const licenses = {
+    v3: [
+      ...V3_LICENSES.map(name => [name, readFileSync(join(ROOT, LFS_DIR, name))]),
+      [`taxonomy/${TAXONOMY_LICENSE}`, taxonomyFiles[TAXONOMY_LICENSE]],
+      ['taxonomy/LICENSE', readFileSync(paths.taxonomyCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdNET+ V3.0 audio model: files in this folder',
+        '',
+        `${V3_MODEL} is the unchanged file of the Zenodo record`,
+        `https://zenodo.org/records/${ZENODO.record} (SHA-256 ${FILES.v3Model.sha256}).`,
+        'Its license is MODEL_LICENSE.txt, its acceptable use policy ACCEPTABLE_USE.txt.',
+        '',
+        'The BirdNET website made these files from other files; they are not part of the model release:',
+        `- labels.json: the species table, from ${V3_LABELS} of the same record and from the`,
+        '  BirdNET+ Taxonomy (Xeno-canto names), with the index of each species in the geomodel.',
+        '- names/<language>.json: common names per language, from the same labels file.',
+        '- info.json: iNaturalist ID, Wikipedia link and photo credit per species, from the BirdNET+ Taxonomy.',
+        '',
+        `Credit: BirdNET+ Taxonomy ${TAXONOMY_CSV.match(/v[\w.-]+(?=\.csv)/)[0]}, by the BirdNET Team,`,
+        'https://github.com/birdnet-team/birdnet-taxonomy, licensed under CC BY-SA 4.0',
+        '(https://creativecommons.org/licenses/by-sa/4.0/); see taxonomy/LICENSE-DATA.md.',
+        'Changes to the taxonomy data: only the columns named above are kept, for the species of the audio',
+        'model, as JSON arrays. labels.json and info.json are distributed under the same license, CC BY-SA 4.0.',
+        'Photos are not included; each keeps its own license, as stated in the taxonomy.',
+      ])],
+    ],
+    geo: [
+      ['LICENSE-MODELS.md', readFileSync(paths.geoLicense)], ['ACCEPTABLE_USE.md', readFileSync(paths.geoUse)], ['LICENSE', readFileSync(paths.geoCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdNET+ Geomodel V4.0: files in this folder',
+        '',
+        `${GEO_MODEL} in this folder is a MODIFIED copy of the file of that name in the release`,
+        `https://github.com/${GEOMODEL.repo}/releases/tag/${GEOMODEL.tag} (original SHA-256 ${FILES.geoModel.sha256}).`,
+        'Changed by the BirdNET website: the input of the final species layer, a tensor that the graph already',
+        `computes (${patched.featureName}), is declared as a second graph output.`,
+        'No weight and no node is changed; the output "probabilities" is the same as that of the original file.',
+        '',
+        'The BirdNET website made these files from the release; they are not part of it:',
+        '- head.bin: a copy of the final species layer (int8 weights, scale, bias) and of the score curve',
+        '  after it (offset, floor and cap per species), taken unchanged from the model file.',
+        `- labels.json: the species of ${GEO_LABELS}, with the index of each in the audio model.`,
+        '',
+        'License: LICENSE-MODELS.md (Apache License 2.0). Acceptable use policy: ACCEPTABLE_USE.md.',
+      ])],
+    ],
+    birdbox: [
+      ['NOTICE.md', readFileSync(paths.birdboxNotice)], ['LICENSE-AGPL-3.0', readFileSync(paths.birdboxLicense)], ['LICENSE', readFileSync(paths.birdboxCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdBox Just-Bird: files in this folder',
+        '',
+        `${birdboxName}.spectrogram.onnx and ${birdboxName}.detect.onnx are MODIFIED versions of ${BIRDBOX_MODEL}`,
+        `of BirdBox, https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
+        `(original SHA-256 ${FILES.birdboxModel.sha256}).`,
+        'Changed by the BirdNET website: the two streaming graphs that the original stores as ONNX functions',
+        '(stream_spectrogram, stream_detect) are written out as two models. In the detect model, the noise floor',
+        'of each window is an input (named "floor") that the page computes, and the nodes that only computed the',
+        'floor are removed. No weight is changed.',
+        '',
+        'License: the BirdBox model weights, these modified versions included, are licensed under the',
+        'GNU Affero General Public License v3.0 (LICENSE-AGPL-3.0). NOTICE.md says which license covers what.',
+        `Corresponding source: BirdBox, https://github.com/${BIRDBOX.repo} (commit ${BIRDBOX.commit}),`,
+        'and the script named below, which makes the modified versions from the original file.',
+      ])],
+    ],
+  };
+  for (const [dir, files] of Object.entries(licenses)) {
+    for (const [name, data] of files) writeIfChanged(join(DIST, dir, name), data);
+    licenses[dir] = files.map(([name]) => entry(`${dir}/${name}`));
+  }
+
   // --- Manifest -----------------------------------------------------------
   const manifest = {
     sources: {
-      liveApp: `https://github.com/${LIVE_APP.repo}/tree/${LIVE_APP.commit}/assets/models`,
+      zenodo: `https://zenodo.org/records/${ZENODO.record}`,
+      geomodel: `https://github.com/${GEOMODEL.repo}/releases/tag/${GEOMODEL.tag}`,
       birdbox: `https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
     },
     v3: {
-      name: 'BirdNET+ V3.0-preview3.1 Global 10K-pruned (FP16)',
-      version: '3.0-preview3.1',
+      name: 'BirdNET+ V3.0 Global 12K (FP16, pruned)',
+      version: '3.0',
       sampleRate: 32000,
       species: labels.length,
+      sounds: labels.filter(l => groupOf(l) === 'Sound').length,
       classes,
       model: entry(`v3/${V3_MODEL}`),
       labels: entry('v3/labels.json'),
@@ -529,18 +777,23 @@ async function main() {
       names: Object.fromEntries(Object.entries(names).map(([lang, info]) => [lang, { ...entry(`v3/names/${lang}.json`), ...info }])),
       input: 'input',
       output: 'predictions',
+      license: 'Apache-2.0',
+      licenses: licenses.v3,
     },
     geo: {
-      name: 'BirdNET+ Geomodel V3.0.4 Global 10K-pruned (FP16)',
-      version: '3.0.4',
+      name: 'BirdNET+ Geomodel V4.0 Global 17K (INT8)',
+      version: '4.0',
       species: geoLabels.length,
+      shared: geoToV3.filter(v => v >= 0).length,   // species the audio model has too
       model: entry(`geo/${GEO_MODEL}`),
-      head: { ...entry('geo/head.bin'), featureDim: patched.featureDim, numSpecies: patched.numSpecies, dtype: 'float16' },
+      head: { ...entry('geo/head.bin'), featureDim: patched.featureDim, numSpecies: patched.numSpecies, weights: 'int8', curveSlope: patched.curveSlope },
       labels: entry('geo/labels.json'),
       input: 'input',
       output: 'probabilities',
       features: patched.featureName,
-      defaultThreshold: 0.03,
+      defaultThreshold: 0.1,   // the line the release recommends
+      license: 'Apache-2.0',
+      licenses: licenses.geo,
     },
     birdbox: {
       name: 'BirdBox Just-Bird (FP16)',
@@ -555,6 +808,8 @@ async function main() {
       clipHopSeconds: 1.5,
       floorWindowSeconds: floorWindow,
       frameOrigin,
+      license: 'AGPL-3.0',
+      licenses: licenses.birdbox,
     },
   };
   writeIfChanged(join(DIST, 'manifest.json'), JSON.stringify(manifest, null, 2));

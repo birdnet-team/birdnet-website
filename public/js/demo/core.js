@@ -182,7 +182,7 @@ export const DEVICE = {
  * How many single-threaded inference workers to run for a model. Each worker
  * holds its own ONNX Runtime session (the page is not cross-origin isolated,
  * so WASM threads are unavailable), which scales well but costs memory:
- * roughly 500 MB per V3.0 worker and 60 MB per geomodel worker.
+ * roughly 500 MB per V3.0 worker and 100 MB per geomodel worker.
  */
 export function workerCount(kind) {
   const { cores, memoryGB, mobile, ios } = DEVICE;
@@ -192,8 +192,9 @@ export function workerCount(kind) {
     else if (mobile) n = Math.min(n, memoryGB && memoryGB >= 6 ? 2 : 1);
     else if (memoryGB && memoryGB <= 2) n = 1;
     else if (memoryGB && memoryGB <= 4) n = Math.min(n, 2);
+    else if (!memoryGB) n = Math.min(n, 2);   // Firefox and Safari do not say how much memory there is
   } else if (kind === 'geo') {
-    if (mobile) n = Math.min(n, 2);
+    if (mobile) n = 1;   // next to the audio model, a phone has no room for more
   } else {
     n = 1;
   }

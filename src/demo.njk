@@ -128,9 +128,16 @@ permalink: "/demo/"
             <div id="v3-taxa" class="demo-taxa">
               <label><input type="checkbox" value="Aves" checked><i class="fa-solid fa-dove"></i><span data-i18n="demo.taxa.birds">Birds</span></label>
               <label><input type="checkbox" value="Amphibia" checked><i class="fa-solid fa-frog"></i><span data-i18n="demo.taxa.amphibians">Amphibians</span></label>
-              <label><input type="checkbox" value="Insecta" checked><i class="fa-solid fa-bug"></i><span data-i18n="demo.taxa.insects">Insects</span></label>
+              <label><input type="checkbox" value="Insecta Arachnida" checked><i class="fa-solid fa-bug"></i><span data-i18n="demo.taxa.insects">Insects</span></label>
               <label><input type="checkbox" value="Mammalia" checked><i class="fa-solid fa-paw"></i><span data-i18n="demo.taxa.mammals">Mammals</span></label>
+              <label><input type="checkbox" value="Reptilia" checked><i class="fa-solid fa-dragon"></i><span data-i18n="demo.taxa.reptiles">Reptiles</span></label>
+              <label><input type="checkbox" value="Actinopterygii" checked><i class="fa-solid fa-fish"></i><span data-i18n="demo.taxa.fishes">Fishes</span></label>
             </div>
+            <div class="form-check form-switch mt-2 mb-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="v3-sounds" aria-describedby="v3-sounds-help">
+              <label class="form-check-label small fw-medium" for="v3-sounds" data-i18n="demo.v3.sounds">Show other sound classes</label>
+            </div>
+            <div id="v3-sounds-help" class="form-text mt-0" data-i18n="demo.v3.soundsHelp">Non-animal sounds the model also recognizes, such as engines, sirens and music.</div>
           </div>
           <div class="mb-3">
             <label for="v3-names" class="form-label small fw-medium mb-1"><span data-i18n="demo.settings.labels">Species labels</span></label>
@@ -172,7 +179,10 @@ permalink: "/demo/"
   </div>
 
   <p class="demo-hint demo-hint-end">
-    <span data-i18n="demo.v3.hint">BirdNET+ V3.0 developer preview 3.1 recognizes 9,789 species of birds, frogs, insects and mammals in 32 kHz audio. The 64 MB model downloads once, stays cached in your browser and runs locally with ONNX Runtime Web.</span>
+    <span data-i18n="demo.v3.hint">BirdNET+ V3.0 recognizes 11,709 species of birds, insects, amphibians, mammals, fishes and reptiles, and 16 other sounds such as engines and sirens, in 32 kHz audio. The 69 MB model downloads once, stays cached in your browser and runs locally with ONNX Runtime Web.</span>
+    <a href="{{ '/models/v3/MODEL_LICENSE.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/v3/ACCEPTABLE_USE.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.use">Acceptable use</a> ·
+    <a href="{{ '/models/v3/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
     <span id="v3-model-chip" class="demo-status"></span>
   </p>
 </section>
@@ -205,9 +215,9 @@ permalink: "/demo/"
               <select id="geo-rich-taxa" class="form-select form-select-sm"><option value="all">All species</option></select>
             </div>
             <div class="col-6">
-              <label for="geo-rich-thr" class="form-label small fw-medium mb-1" data-i18n="demo.geo.minProb">Minimum probability</label>
+              <label for="geo-rich-thr" class="form-label small fw-medium mb-1" data-i18n="demo.geo.minScore">Minimum score</label>
               <select id="geo-rich-thr" class="form-select form-select-sm">
-                <option value="0">≥ 1%</option><option value="1">≥ 3%</option><option value="2" selected>≥ 5%</option><option value="3">≥ 10%</option><option value="4">≥ 25%</option><option value="5">≥ 50%</option>
+                <option value="0">≥ 1%</option><option value="1">≥ 3%</option><option value="2">≥ 5%</option><option value="3" selected>≥ 10%</option><option value="4">≥ 25%</option><option value="5">≥ 50%</option>
               </select>
             </div>
           </div>
@@ -218,7 +228,7 @@ permalink: "/demo/"
               <div class="geo-species-label"><strong id="geo-species-name">…</strong><i id="geo-species-sci"></i></div>
             </div>
             <div class="geo-search">
-              <input type="search" id="geo-search" class="form-control form-control-sm" autocomplete="off" placeholder="Search 9,789 species…" data-i18n-placeholder="demo.geo.searchPlaceholder">
+              <input type="search" id="geo-search" class="form-control form-control-sm" autocomplete="off" placeholder="Search 11,655 species…" data-i18n-placeholder="demo.geo.searchGeoPlaceholder">
               <div id="geo-search-results" class="geo-search-results" hidden></div>
             </div>
           </div>
@@ -253,7 +263,7 @@ permalink: "/demo/"
         </div>
         <div class="demo-viewer-foot geo-disclaimer">
           <i class="bi bi-info-circle-fill"></i>
-          <span data-i18n="demo.geo.disclaimer">Research preview: the maps show the relative likelihood of occurrence learned from citizen-science observations, so they also reflect where and when people observe. Do not use them as the only basis for conservation or legal decisions.</span>
+          <span data-i18n="demo.geo.disclaimer">Research preview: the maps show the relative frequency of occurrence learned from citizen-science observations, so they also reflect where and when people observe. Do not use them as the only basis for conservation or legal decisions.</span>
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2 mt-3">
@@ -274,9 +284,9 @@ permalink: "/demo/"
             <select id="geo-panel-taxa" class="form-select form-select-sm"><option value="all">All species</option></select>
           </div>
           <div class="col-6 col-sm-4">
-            <label for="geo-panel-thr" class="form-label small fw-medium mb-1" data-i18n="demo.geo.minProb">Minimum probability</label>
+            <label for="geo-panel-thr" class="form-label small fw-medium mb-1" data-i18n="demo.geo.minScore">Minimum score</label>
             <select id="geo-panel-thr" class="form-select form-select-sm">
-              <option value="0">≥ 1%</option><option value="1">≥ 3%</option><option value="2" selected>≥ 5%</option><option value="3">≥ 10%</option><option value="4">≥ 25%</option><option value="5">≥ 50%</option>
+              <option value="0">≥ 1%</option><option value="1">≥ 3%</option><option value="2">≥ 5%</option><option value="3" selected>≥ 10%</option><option value="4">≥ 25%</option><option value="5">≥ 50%</option>
             </select>
           </div>
         </div>
@@ -292,8 +302,11 @@ permalink: "/demo/"
   </div>
 
   <p class="demo-hint demo-hint-end">
-    <span data-i18n="demo.geo.hint">BirdNET+ Geomodel V3.0.4 predicts which of 9,789 species occur at a place in each of 48 weeks; the 13 MB model runs locally.</span>
-    <a href="https://github.com/birdnet-team/geomodel" target="_blank" rel="noopener">GitHub</a>
+    <span data-i18n="demo.geo.hint">BirdNET+ Geomodel V4.0 predicts which of 11,655 species occur at a place in each of 48 weeks; the 10 MB model runs locally.</span>
+    <a href="https://github.com/birdnet-team/geomodel" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="{{ '/models/geo/LICENSE-MODELS.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/geo/ACCEPTABLE_USE.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.use">Acceptable use</a> ·
+    <a href="{{ '/models/geo/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
   </p>
 </section>
 
@@ -372,6 +385,14 @@ permalink: "/demo/"
             <input class="form-check-input" type="checkbox" role="switch" id="bb-suggest" checked>
             <label class="form-check-label small fw-medium" for="bb-suggest" data-i18n="demo.bb.suggest">Suggest species with BirdNET V3.0</label>
           </div>
+          <div class="mb-3">
+            <label for="bb-sure" class="form-label small fw-medium mb-1 d-flex justify-content-between">
+              <span><span data-i18n="demo.bb.sure">Species confidence</span></span>
+              <span id="bb-sure-val" class="text-primary fw-semibold">70%</span>
+            </label>
+            <input type="range" class="form-range" id="bb-sure" min="0.3" max="0.95" step="0.05" value="0.7" aria-describedby="bb-sure-help">
+            <div id="bb-sure-help" class="form-text mt-0" data-i18n="demo.bb.sureHelp">A box gets a species once BirdNET V3.0 is this sure of that species somewhere in the recording. Higher values name fewer boxes, with fewer mistakes.</div>
+          </div>
           <div class="pt-2 border-top">
             {{ locationFilter('bb-location', 'demo.bb.location', 'Limit suggestions to location and date') }}
           </div>
@@ -388,7 +409,7 @@ permalink: "/demo/"
             <dt data-i18n="demo.bb.explain.confT">Conf.</dt>
             <dd data-i18n="demo.bb.explain.conf">How sure BirdBox is that the box holds a bird sound, from 0 to 1. It does not say which species. A box joined from several calls shows their average; hover over the number to see the highest.</dd>
             <dt data-i18n="demo.bb.explain.speciesT">Species %</dt>
-            <dd data-i18n="demo.bb.explain.species">BirdNET V3.0's confidence score for the sound around the box: how closely it matches that species. Below 35%, the box keeps no species, but you can still pick one from the suggestions.</dd>
+            <dd data-i18n="demo.bb.explain.species">BirdNET V3.0's confidence score for the sound in the box: how closely it matches that species. The model hears the box's time span (at least one second, so a shorter box brings the sound around it) and only its frequency band. A box gets a species when its score reaches the species confidence in the settings, or half of it if that species reaches the full value in another box of the recording or you chose it for one. Below that the box keeps no species, but you can still pick one from the suggestions.</dd>
             <dt data-i18n="demo.bb.explain.notT">Not a probability</dt>
             <dd data-i18n="demo.bb.explain.not">A high number does not prove a box right, and a low one does not prove it wrong. Faint, distant or overlapping calls score lower. Listen to a box before you verify it.</dd>
           </dl>
@@ -472,7 +493,9 @@ permalink: "/demo/"
   <p class="demo-hint demo-hint-end">
     <span data-i18n="demo.bb.hint">BirdBox Just-Bird finds bird vocalizations as time-frequency boxes. A 20 MB ONNX model computes the spectrogram and runs the detector a few seconds of audio at a time, also while you record; calls can be joined into phrases, and BirdNET V3.0 suggests the species. Exports Xeno-canto Annota-JSON.</span>
     <a href="https://birdnet-team.github.io/BirdBox/" target="_blank" rel="noopener" data-i18n="demo.bb.linkDocs">Documentation</a> ·
-    <a href="https://github.com/birdnet-team/BirdBox" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/birdnet-team/BirdBox" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="{{ '/models/birdbox/NOTICE.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/birdbox/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
     <span id="bb-model-chip" class="demo-status"></span>
   </p>
 </section>
@@ -738,7 +761,7 @@ permalink: "/demo/"
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria="demo.geo.close"></button>
       </div>
       <div class="modal-body pt-2">
-        <input type="search" class="form-control form-control-sm mb-2" id="species-picker-q" autocomplete="off" placeholder="Search 9,789 species…" data-i18n-placeholder="demo.geo.searchPlaceholder">
+        <input type="search" class="form-control form-control-sm mb-2" id="species-picker-q" autocomplete="off" placeholder="Search 11,709 species…" data-i18n-placeholder="demo.geo.searchPlaceholder">
         <div id="species-picker-list" class="picker-list"></div>
       </div>
     </div>

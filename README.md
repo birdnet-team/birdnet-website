@@ -18,57 +18,26 @@ BirdNET website built with Eleventy.
 
 ## Browser demo
 
-The demo page (`/demo/`) runs BirdNET V3.0, the BirdNET Geomodel and BirdBox
-with [ONNX Runtime Web](https://onnxruntime.ai/) (WASM, self-hosted under
-`/vendor/onnxruntime-web/`), plus the previous BirdNET V2.4 demo with
-TensorFlow.js. Inference runs in a pool of web workers; nothing is uploaded.
+The demo page (`/demo/`) runs BirdNET+ V3.0, the BirdNET+ Geomodel and BirdBox
+in the browser with [ONNX Runtime Web](https://onnxruntime.ai/), plus the
+previous BirdNET V2.4 demo with TensorFlow.js. Nothing is uploaded.
 
-The ONNX models are too large for this repository. `npm run build` and
-`npm run serve` call `npm run fetch-models` first, which downloads them from
-pinned commits of [birdnet-live-app](https://github.com/birdnet-team/birdnet-live-app)
-and [BirdBox](https://github.com/birdnet-team/BirdBox), checks their SHA-256,
-derives label and species-name files, and writes everything to `_models/`
-(gitignored). Eleventy publishes that folder as `/models/`, and the deploy
-workflow caches it. To update a model, change the commit and hash in
-`scripts/fetch-models.mjs`.
+`npm run build` and `npm run serve` first run `npm run fetch-models`
+(`scripts/fetch-models.mjs`), which collects the models, checks their SHA-256
+and writes them to `_models/` (gitignored), published as `/models/`:
 
-Species details (photo credit, descriptions, links) come from the
-[BirdNET taxonomy service](https://birdnet.cornell.edu/taxonomy/docs). Its API is
-same-origin on birdnet.cornell.edu; on other hosts the demo falls back to the
-build-time snapshot in `models/v3/info.json`.
+| Model | Source |
+|---|---|
+| BirdNET+ V3.0 Global 12K, its labels and the BirdNET+ Taxonomy | `models-lfs/` ([Git LFS](https://git-lfs.com)), unchanged from the [Zenodo record](https://zenodo.org/records/24362980) |
+| BirdNET+ Geomodel V4.0 Global 17K (INT8) | [v4.0 release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) of the geomodel |
+| BirdBox Just-Bird | pinned commit of [BirdBox](https://github.com/birdnet-team/BirdBox) |
 
-### Developer check: score parity
+Install Git LFS before you clone (`git lfs install`), or run `git lfs pull`
+afterwards. To update a model, replace the file in `models-lfs/` or change the
+release or commit, and update the hashes in the script.
 
-The V3.0 tab exports CSV with the columns of the V3.0 command-line analyzer.
-`scripts/dev/v3_parity.py` runs the same ONNX model with onnxruntime in Python
-and compares it with such an export:
-
-```bash
-pip install onnxruntime librosa numpy
-python scripts/dev/v3_parity.py public/audio/BirdNET_soundscape_32kHz.flac demo.csv
-```
-
-For the sample soundscape the rows are identical and scores differ by at most
-0.0012 (WASM vs. native floating point). The sample is stored at 32 kHz, so no
-resampling is involved.
-
-BirdBox runs as a stream, a few seconds of audio at a time, in a file and
-while the microphone records. `fetch-models.mjs` takes the model's two
-streaming graphs out of the BirdBox model for that. The boxes are those of one
-run of the whole graph in ONNX Runtime Web, bit for bit, and a recording loaded
-again as a file gives the boxes found while recording. Against the graph in
-Python (onnxruntime 1.27), the sample as 32 kHz WAV gives the same 56 boxes,
-with confidences within 0.0005, times within 5 ms and frequencies within 40 Hz
-(WASM vs. native floating point).
-
-Other sample rates are converted by `public/js/demo/resample.js`, not by the
-browser: a Kaiser-windowed sinc filter, flat to 14.6 kHz with about 100 dB
-stopband from 16 kHz. It differs from librosa's default (soxr_hq) by less than
--80 dB below 12 kHz; only the 14-16 kHz transition band differs noticeably.
-PCM WAV files at 32 kHz load bit-identical to `librosa.load(sr=32000, mono=True)`.
-Microphone recordings go through the same filter as they arrive and are saved
-as 32 kHz 16-bit WAV.
-The demo analyzes at most the first 61 minutes of a recording.
+`scripts/dev/v3_parity.py` compares a CSV export of the V3.0 tab with the same
+model run in Python.
 
 ## Project map data
 
@@ -88,7 +57,7 @@ them only after map consent. Keep attribution visible and do not prefetch tiles.
 ## License
 
 - **Source Code**: The source code for this project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
-- **Models**: The models used in this project are licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
+- **Models**: The BirdNET V2.4 model is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy. The BirdBox model weights are licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html). The BirdNET+ Taxonomy data is licensed under CC BY-SA 4.0. The built site publishes each model's license files next to it under `/models/`, with a `MODIFICATIONS.txt` that says what the build changed; the demo tabs link to them.
 
 Please ensure you review and adhere to the specific license terms provided with each model.
 
@@ -121,6 +90,3 @@ Without these partnerships, this project would not have been possible.
 Thank you!
 
 ![Our partners](https://tuc.cloud/index.php/s/KSdWfX5CnSRpRgQ/download/box_logos.png)
-
-
-
