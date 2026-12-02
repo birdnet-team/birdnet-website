@@ -180,6 +180,9 @@ permalink: "/demo/"
 
   <p class="demo-hint demo-hint-end">
     <span data-i18n="demo.v3.hint">BirdNET+ V3.0 recognizes 11,709 species of birds, insects, amphibians, mammals, fishes and reptiles, and 16 other sounds such as engines and sirens, in 32 kHz audio. The 69 MB model downloads once, stays cached in your browser and runs locally with ONNX Runtime Web.</span>
+    <a href="{{ '/models/v3/MODEL_LICENSE.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/v3/ACCEPTABLE_USE.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.use">Acceptable use</a> ·
+    <a href="{{ '/models/v3/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
     <span id="v3-model-chip" class="demo-status"></span>
   </p>
 </section>
@@ -260,7 +263,7 @@ permalink: "/demo/"
         </div>
         <div class="demo-viewer-foot geo-disclaimer">
           <i class="bi bi-info-circle-fill"></i>
-          <span data-i18n="demo.geo.disclaimer">Research preview: the maps show the relative likelihood of occurrence learned from citizen-science observations, so they also reflect where and when people observe. Do not use them as the only basis for conservation or legal decisions.</span>
+          <span data-i18n="demo.geo.disclaimer">Research preview: the maps show the relative frequency of occurrence learned from citizen-science observations, so they also reflect where and when people observe. Do not use them as the only basis for conservation or legal decisions.</span>
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2 mt-3">
@@ -300,7 +303,10 @@ permalink: "/demo/"
 
   <p class="demo-hint demo-hint-end">
     <span data-i18n="demo.geo.hint">BirdNET+ Geomodel V4.0 predicts which of 11,655 species occur at a place in each of 48 weeks; the 10 MB model runs locally.</span>
-    <a href="https://github.com/birdnet-team/geomodel" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/birdnet-team/geomodel" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="{{ '/models/geo/LICENSE-MODELS.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/geo/ACCEPTABLE_USE.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.use">Acceptable use</a> ·
+    <a href="{{ '/models/geo/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
   </p>
 </section>
 
@@ -487,7 +493,9 @@ permalink: "/demo/"
   <p class="demo-hint demo-hint-end">
     <span data-i18n="demo.bb.hint">BirdBox Just-Bird finds bird vocalizations as time-frequency boxes. A 20 MB ONNX model computes the spectrogram and runs the detector a few seconds of audio at a time, also while you record; calls can be joined into phrases, and BirdNET V3.0 suggests the species. Exports Xeno-canto Annota-JSON.</span>
     <a href="https://birdnet-team.github.io/BirdBox/" target="_blank" rel="noopener" data-i18n="demo.bb.linkDocs">Documentation</a> ·
-    <a href="https://github.com/birdnet-team/BirdBox" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/birdnet-team/BirdBox" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="{{ '/models/birdbox/NOTICE.md' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.license">License</a> ·
+    <a href="{{ '/models/birdbox/MODIFICATIONS.txt' | url }}" target="_blank" rel="noopener" data-i18n="demo.models.changes">Changes and source code</a>
     <span id="bb-model-chip" class="demo-status"></span>
   </p>
 </section>

@@ -26,7 +26,9 @@
  *                         of each 3 s window, which takes each window's noise
  *                         floor as an input (weights untouched)
  *   v3/, geo/, birdbox/   each model's license and acceptable use files, as
- *                         published with it (manifest: licenses)
+ *                         published with it, and MODIFICATIONS.txt: what this
+ *                         script changed, when, and where its source is
+ *                         (manifest: licenses)
  *   manifest.json         sizes and SHA-256 of everything the demo loads
  *
  * Usage: node scripts/fetch-models.mjs [--force]
@@ -51,7 +53,13 @@ const FORCE = process.argv.includes('--force');
 const ZENODO = { record: '24362980' };
 const LFS_DIR = 'models-lfs';
 // The geomodel is a release asset; a release can be edited, so the hashes below are what pins it
-const GEOMODEL = { repo: 'birdnet-team/geomodel', tag: 'v4.0' };
+const GEOMODEL = { repo: 'birdnet-team/geomodel', tag: 'v4.0', commit: 'f7b140f0b8cbb5effa3ef46af412348d9df43247' };
+// The repository of the BirdNET+ Taxonomy, for the code license its data license refers to (tag v0.5-Nov2026)
+const TAXONOMY_REPO = { repo: 'birdnet-team/birdnet-taxonomy', commit: '575bb55674fc4a14467ceda39a334be0fb6ea59e' };
+// This repository and the day the changes this script makes to the models were last revised:
+// both are stated in the MODIFICATIONS.txt published with each model
+const WEBSITE = 'https://github.com/birdnet-team/birdnet-website';
+const MODIFIED = '2026-12-02';
 const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '715140e778e7e0fe89f3d3fbffd5af8809e0478e' };
 
 const release = (src, name) => `https://github.com/${src.repo}/releases/download/${src.tag}/${encodeURIComponent(name)}`;
@@ -77,6 +85,10 @@ const FILES = {
   geoLabels: { url: release(GEOMODEL, GEO_LABELS), name: GEO_LABELS, sha256: 'd29ac5169565bc26c89ec406bc969937622f0e41500ef9a40b959a1ec5e83615' },
   taxonomyZip: { lfs: true, name: TAXONOMY_ZIP, sha256: '433f0d19aabdd5c67a26501d05b8826ad23af4c33149771b5d908c7efa7e4fd1' },
   geoLicense: { url: release(GEOMODEL, 'LICENSE-MODELS.md'), name: 'Geomodel_LICENSE-MODELS.md', sha256: 'c61a126ce3b9005b3ec0a74bd921f31214f0bec564f9067305d59e7c007796ca' },
+  // The license files name a LICENSE next to them (each repository's code license)
+  geoCodeLicense: { url: raw(GEOMODEL, 'LICENSE'), name: 'Geomodel_LICENSE', sha256: '4401f78367c336784ab11c40358b56fe4c42eaaea233578952a1025ee1c47893' },
+  taxonomyCodeLicense: { url: raw(TAXONOMY_REPO, 'LICENSE'), name: 'Taxonomy_LICENSE', sha256: '7cc5572eafcd9daa7dbd3dd16855da967e9336d3a7adeea9b0b7046850ea4848' },
+  birdboxCodeLicense: { url: raw(BIRDBOX, 'LICENSE'), name: 'BirdBox_LICENSE', sha256: 'e99b0ed0ab9ebd8cf7e8d35339eeeb6eabd3b9aee0c2deafaa0aeeb07e3db531' },
   geoUse: { url: release(GEOMODEL, 'ACCEPTABLE_USE.md'), name: 'Geomodel_ACCEPTABLE_USE.md', sha256: 'acef17f7e6fc94463b2d9e4614d37f38448a332bbdb48e73a4a286941c492272' },
   // The BirdBox weights are AGPL-3.0 (NOTICE.md says which license covers what)
   birdboxNotice: { url: raw(BIRDBOX, 'NOTICE.md'), name: 'BirdBox_NOTICE.md', sha256: 'b0b59f9bd2960baf406e74a20b0f23224fe91824166548fbc7198d42795dbca7' },
@@ -138,7 +150,10 @@ async function bundled(file) {
     console.log('failed');
     throw new Error(`Could not pull ${rel} from Git LFS (is git-lfs installed? run "git lfs install", then "git lfs pull"): ${String(err.stderr || err.message).trim()}`);
   }
-  if (isLfsPointer(path)) { console.log('failed'); throw new Error(`${rel} is still a Git LFS pointer after "git lfs pull"`); }
+  if (isLfsPointer(path)) {
+    console.log('failed');
+    throw new Error(`${rel} is still a Git LFS pointer after "git lfs pull": Git LFS is not set up for this checkout. Run "git lfs install", then "git lfs pull"`);
+  }
   await check(path);
   copyFileSync(path, cached);
   console.log(`${(statSync(path).size / 1048576).toFixed(1)} MB`);
@@ -669,10 +684,73 @@ async function main() {
 
   // --- Licenses -------------------------------------------------------------
   // Each model is published with its license and acceptable use files next to it
+  // MODIFICATIONS.txt says what this script changed in the files next to it, when, and where the source is
+  const script = `${WEBSITE}/blob/main/scripts/fetch-models.mjs`;
+  const note = lines => [...lines, '', `Date of these changes: ${MODIFIED}.`, 'The source code that makes them is scripts/fetch-models.mjs of the BirdNET website:', script, `(repository: ${WEBSITE}).`, ''].join('\n');
   const licenses = {
-    v3: [...V3_LICENSES.map(name => [name, readFileSync(join(ROOT, LFS_DIR, name))]), [`TAXONOMY_${TAXONOMY_LICENSE}`, taxonomyFiles[TAXONOMY_LICENSE]]],
-    geo: [['LICENSE-MODELS.md', readFileSync(paths.geoLicense)], ['ACCEPTABLE_USE.md', readFileSync(paths.geoUse)]],
-    birdbox: [['NOTICE.md', readFileSync(paths.birdboxNotice)], ['LICENSE-AGPL-3.0', readFileSync(paths.birdboxLicense)]],
+    v3: [
+      ...V3_LICENSES.map(name => [name, readFileSync(join(ROOT, LFS_DIR, name))]),
+      [`taxonomy/${TAXONOMY_LICENSE}`, taxonomyFiles[TAXONOMY_LICENSE]],
+      ['taxonomy/LICENSE', readFileSync(paths.taxonomyCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdNET+ V3.0 audio model: files in this folder',
+        '',
+        `${V3_MODEL} is the unchanged file of the Zenodo record`,
+        `https://zenodo.org/records/${ZENODO.record} (SHA-256 ${FILES.v3Model.sha256}).`,
+        'Its license is MODEL_LICENSE.txt, its acceptable use policy ACCEPTABLE_USE.txt.',
+        '',
+        'The BirdNET website made these files from other files; they are not part of the model release:',
+        `- labels.json: the species table, from ${V3_LABELS} of the same record and from the`,
+        '  BirdNET+ Taxonomy (Xeno-canto names), with the index of each species in the geomodel.',
+        '- names/<language>.json: common names per language, from the same labels file.',
+        '- info.json: iNaturalist ID, Wikipedia link and photo credit per species, from the BirdNET+ Taxonomy.',
+        '',
+        `Credit: BirdNET+ Taxonomy ${TAXONOMY_CSV.match(/v[\w.-]+(?=\.csv)/)[0]}, by the BirdNET Team,`,
+        'https://github.com/birdnet-team/birdnet-taxonomy, licensed under CC BY-SA 4.0',
+        '(https://creativecommons.org/licenses/by-sa/4.0/); see taxonomy/LICENSE-DATA.md.',
+        'Changes to the taxonomy data: only the columns named above are kept, for the species of the audio',
+        'model, as JSON arrays. labels.json and info.json are distributed under the same license, CC BY-SA 4.0.',
+        'Photos are not included; each keeps its own license, as stated in the taxonomy.',
+      ])],
+    ],
+    geo: [
+      ['LICENSE-MODELS.md', readFileSync(paths.geoLicense)], ['ACCEPTABLE_USE.md', readFileSync(paths.geoUse)], ['LICENSE', readFileSync(paths.geoCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdNET+ Geomodel V4.0: files in this folder',
+        '',
+        `${GEO_MODEL} in this folder is a MODIFIED copy of the file of that name in the release`,
+        `https://github.com/${GEOMODEL.repo}/releases/tag/${GEOMODEL.tag} (original SHA-256 ${FILES.geoModel.sha256}).`,
+        'Changed by the BirdNET website: the input of the final species layer, a tensor that the graph already',
+        `computes (${patched.featureName}), is declared as a second graph output.`,
+        'No weight and no node is changed; the output "probabilities" is the same as that of the original file.',
+        '',
+        'The BirdNET website made these files from the release; they are not part of it:',
+        '- head.bin: a copy of the final species layer (int8 weights, scale, bias) and of the score curve',
+        '  after it (offset, floor and cap per species), taken unchanged from the model file.',
+        `- labels.json: the species of ${GEO_LABELS}, with the index of each in the audio model.`,
+        '',
+        'License: LICENSE-MODELS.md (Apache License 2.0). Acceptable use policy: ACCEPTABLE_USE.md.',
+      ])],
+    ],
+    birdbox: [
+      ['NOTICE.md', readFileSync(paths.birdboxNotice)], ['LICENSE-AGPL-3.0', readFileSync(paths.birdboxLicense)], ['LICENSE', readFileSync(paths.birdboxCodeLicense)],
+      ['MODIFICATIONS.txt', note([
+        'BirdBox Just-Bird: files in this folder',
+        '',
+        `${birdboxName}.spectrogram.onnx and ${birdboxName}.detect.onnx are MODIFIED versions of ${BIRDBOX_MODEL}`,
+        `of BirdBox, https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
+        `(original SHA-256 ${FILES.birdboxModel.sha256}).`,
+        'Changed by the BirdNET website: the two streaming graphs that the original stores as ONNX functions',
+        '(stream_spectrogram, stream_detect) are written out as two models. In the detect model, the noise floor',
+        'of each window is an input (named "floor") that the page computes, and the nodes that only computed the',
+        'floor are removed. No weight is changed.',
+        '',
+        'License: the BirdBox model weights, these modified versions included, are licensed under the',
+        'GNU Affero General Public License v3.0 (LICENSE-AGPL-3.0). NOTICE.md says which license covers what.',
+        `Corresponding source: BirdBox, https://github.com/${BIRDBOX.repo} (commit ${BIRDBOX.commit}),`,
+        'and the script named below, which makes the modified versions from the original file.',
+      ])],
+    ],
   };
   for (const [dir, files] of Object.entries(licenses)) {
     for (const [name, data] of files) writeIfChanged(join(DIST, dir, name), data);
