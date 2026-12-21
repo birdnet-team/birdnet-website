@@ -59,8 +59,9 @@ const TAXONOMY_REPO = { repo: 'birdnet-team/birdnet-taxonomy', commit: '575bb556
 // This repository and the day the changes this script makes to the models were last revised:
 // both are stated in the MODIFICATIONS.txt published with each model
 const WEBSITE = 'https://github.com/birdnet-team/birdnet-website';
-const MODIFIED = '2026-12-02';
-const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '715140e778e7e0fe89f3d3fbffd5af8809e0478e' };
+const MODIFIED = '2026-12-21';
+// BirdBox release v2.3.0 (Just-Bird-N); the model is the standalone graph of its docs demo
+const BIRDBOX = { repo: 'birdnet-team/BirdBox', commit: '97f2073b327485d36472dc7dc6f12f8ffa45b762' };
 
 const release = (src, name) => `https://github.com/${src.repo}/releases/download/${src.tag}/${encodeURIComponent(name)}`;
 const raw = (src, path) => `https://raw.githubusercontent.com/${src.repo}/${src.commit}/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -76,7 +77,7 @@ const TAXONOMY_CSV = 'BirdNET+_Taxonomy_v0.5-Nov2026.csv';
 const TAXONOMY_LICENSE = 'LICENSE-DATA.md';
 // License and acceptable use of the audio model, from the Zenodo record; plain files in models-lfs/
 const V3_LICENSES = ['MODEL_LICENSE.txt', 'ACCEPTABLE_USE.txt'];
-const BIRDBOX_MODEL = 'Just-Bird_fp16.onnx';
+const BIRDBOX_MODEL = 'Just-Bird-N_fp16.onnx';
 
 const FILES = {
   v3Model: { lfs: true, name: V3_MODEL, sha256: 'feadeccc84feb021aeb9c51ec5288f6f5bd7065fe3773e2d48a69ea8a26b412a' },
@@ -90,10 +91,10 @@ const FILES = {
   taxonomyCodeLicense: { url: raw(TAXONOMY_REPO, 'LICENSE'), name: 'Taxonomy_LICENSE', sha256: '7cc5572eafcd9daa7dbd3dd16855da967e9336d3a7adeea9b0b7046850ea4848' },
   birdboxCodeLicense: { url: raw(BIRDBOX, 'LICENSE'), name: 'BirdBox_LICENSE', sha256: 'e99b0ed0ab9ebd8cf7e8d35339eeeb6eabd3b9aee0c2deafaa0aeeb07e3db531' },
   geoUse: { url: release(GEOMODEL, 'ACCEPTABLE_USE.md'), name: 'Geomodel_ACCEPTABLE_USE.md', sha256: 'acef17f7e6fc94463b2d9e4614d37f38448a332bbdb48e73a4a286941c492272' },
-  // The BirdBox weights are AGPL-3.0 (NOTICE.md says which license covers what)
-  birdboxNotice: { url: raw(BIRDBOX, 'NOTICE.md'), name: 'BirdBox_NOTICE.md', sha256: 'b0b59f9bd2960baf406e74a20b0f23224fe91824166548fbc7198d42795dbca7' },
-  birdboxLicense: { url: raw(BIRDBOX, 'LICENSE-AGPL-3.0'), name: 'BirdBox_LICENSE-AGPL-3.0', sha256: '8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef' },
-  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a74cee9f5c2cfb1f79e201df1bb669f544f5225a56f3d01448716fba7129e71f' },
+  // The BirdBox weights are Apache-2.0 (NOTICE.md says which license covers what)
+  birdboxNotice: { url: raw(BIRDBOX, 'NOTICE.md'), name: 'BirdBox_NOTICE.md', sha256: '1c8497834be9e49d352d0916d5502f7e5ad6d9a6e9bfdf87303e367ea14b476a' },
+  birdboxLicense: { url: raw(BIRDBOX, 'LICENSE-APACHE-2.0'), name: 'BirdBox_LICENSE-APACHE-2.0', sha256: '7382b1cf711e7a7c7af9816e0e07b49b91e7149b7c6d347225f98800fcb1f1c2' },
+  birdboxModel: { url: raw(BIRDBOX, `docs/models/${BIRDBOX_MODEL}`), name: BIRDBOX_MODEL, sha256: 'a149ee0b571b0f7aa18f650aff316ef67512a08c27dd26d3a064c2663af99b20' },
 };
 
 // Species groups in the order the demo lists them (labels column taxon_group). The
@@ -486,7 +487,12 @@ function modelMetadata(model) {
 function floorCut(fn) {
   const consumers = new Map();
   for (const n of fn.nodes) for (const t of n.inputs) (consumers.get(t) || consumers.set(t, []).get(t)).push(n);
-  const topk = fn.nodes.filter(n => n.op === 'TopK');
+  const graph = { producers: new Map(fn.nodes.flatMap(n => n.outputs.map(o => [o, n]))) };
+  // The floor's TopK reads the spectrogram before the network. TopK nodes of the network
+  // itself (a DETR's query selection) come after its first Conv.
+  const network = new Set(['Conv', 'Loop']);
+  const topk = fn.nodes.filter(n => n.op === 'TopK'
+    && ![...ancestors(graph, n.inputs).nodes].some(a => network.has(a.op)));
   if (topk.length !== 1) return null;
   let cut = null;
   const seen = new Set(), queue = [topk[0]];
@@ -502,9 +508,8 @@ function floorCut(fn) {
     }
   }
   if (!cut) return null;
-  const graph = { producers: new Map(fn.nodes.flatMap(n => n.outputs.map(o => [o, n]))) };
   const { nodes, leaves } = ancestors(graph, fn.outputs, new Set([cut]));
-  if ([...nodes].some(n => n.op === 'TopK')) return null;   // the floor is still computed somewhere else
+  if (nodes.has(topk[0])) return null;   // the floor is still computed somewhere else
   const identity = Buffer.concat([lenField(1, Buffer.from('floor')), lenField(2, Buffer.from(cut)), lenField(4, Buffer.from('Identity'))]);
   return {
     ...fn,
@@ -733,9 +738,9 @@ async function main() {
       ])],
     ],
     birdbox: [
-      ['NOTICE.md', readFileSync(paths.birdboxNotice)], ['LICENSE-AGPL-3.0', readFileSync(paths.birdboxLicense)], ['LICENSE', readFileSync(paths.birdboxCodeLicense)],
+      ['NOTICE.md', readFileSync(paths.birdboxNotice)], ['LICENSE-APACHE-2.0', readFileSync(paths.birdboxLicense)], ['LICENSE', readFileSync(paths.birdboxCodeLicense)],
       ['MODIFICATIONS.txt', note([
-        'BirdBox Just-Bird: files in this folder',
+        'BirdBox Just-Bird-N: files in this folder',
         '',
         `${birdboxName}.spectrogram.onnx and ${birdboxName}.detect.onnx are MODIFIED versions of ${BIRDBOX_MODEL}`,
         `of BirdBox, https://github.com/${BIRDBOX.repo}/tree/${BIRDBOX.commit}/docs/models`,
@@ -746,8 +751,8 @@ async function main() {
         'floor are removed. No weight is changed.',
         '',
         'License: the BirdBox model weights, these modified versions included, are licensed under the',
-        'GNU Affero General Public License v3.0 (LICENSE-AGPL-3.0). NOTICE.md says which license covers what.',
-        `Corresponding source: BirdBox, https://github.com/${BIRDBOX.repo} (commit ${BIRDBOX.commit}),`,
+        'Apache License 2.0 (LICENSE-APACHE-2.0). NOTICE.md says which license covers what.',
+        `Source: BirdBox, https://github.com/${BIRDBOX.repo} (commit ${BIRDBOX.commit}),`,
         'and the script named below, which makes the modified versions from the original file.',
       ])],
     ],
@@ -796,19 +801,19 @@ async function main() {
       licenses: licenses.geo,
     },
     birdbox: {
-      name: 'BirdBox Just-Bird (FP16)',
+      name: 'BirdBox Just-Bird-N (FP16)',
       sampleRate: 32000,
       model: entry(`birdbox/${birdboxName}.detect.onnx`),
       spectrogram: entry(`birdbox/${birdboxName}.spectrogram.onnx`),
       classNames: { 0: 'bird' },
       merge: 'fusion',
-      defaultConf: 0.15,
+      defaultConf: 0.42,   // the model's own threshold (BirdBox 2.3.0)
       defaultPhraseGap: 0.05,
       clipSeconds: 3,
       clipHopSeconds: 1.5,
       floorWindowSeconds: floorWindow,
       frameOrigin,
-      license: 'AGPL-3.0',
+      license: 'Apache-2.0',
       licenses: licenses.birdbox,
     },
   };
