@@ -30,7 +30,7 @@ and writes them to `_models/` (gitignored), published as `/models/`:
 |---|---|
 | BirdNET+ V3.0 Global 12K, its labels and the BirdNET+ Taxonomy | `models-lfs/` ([Git LFS](https://git-lfs.com)), unchanged from the [Zenodo record](https://zenodo.org/records/24362980) |
 | BirdNET+ Geomodel V4.0 Global 17K (INT8) | [v4.0 release](https://github.com/birdnet-team/geomodel/releases/tag/v4.0) of the geomodel |
-| BirdBox Just-Bird | pinned commit of [BirdBox](https://github.com/birdnet-team/BirdBox) |
+| BirdBox Just-Bird-N | pinned commit of [BirdBox](https://github.com/birdnet-team/BirdBox) (release v2.3.0) |
 
 Install Git LFS before you clone (`git lfs install`), or run `git lfs pull`
 afterwards. To update a model, replace the file in `models-lfs/` or change the
@@ -57,7 +57,7 @@ them only after map consent. Keep attribution visible and do not prefetch tiles.
 ## License
 
 - **Source Code**: The source code for this project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
-- **Models**: The BirdNET V2.4 model is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy. The BirdBox model weights are licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.html). The BirdNET+ Taxonomy data is licensed under CC BY-SA 4.0. The built site publishes each model's license files next to it under `/models/`, with a `MODIFICATIONS.txt` that says what the build changed; the demo tabs link to them.
+- **Models**: The BirdNET V2.4 model is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The BirdNET+ V3.0 audio model and the BirdNET+ Geomodel are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and come with an acceptable use policy. The BirdBox model weights are licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The BirdNET+ Taxonomy data is licensed under CC BY-SA 4.0. The built site publishes each model's license files next to it under `/models/`, with a `MODIFICATIONS.txt` that says what the build changed; the demo tabs link to them.
 
 Please ensure you review and adhere to the specific license terms provided with each model.
 

@@ -1,6 +1,6 @@
 /**
- * BirdBox tab: bird vocalization bounding boxes with the BirdBox Just-Bird
- * model (its spectrogram, YOLO and NMS run inside the ONNX graphs).
+ * BirdBox tab: bird vocalization bounding boxes with the BirdBox Just-Bird-N
+ * model (its spectrogram, DEIM-D-FINE detector and NMS run inside the ONNX graphs).
  *
  * The model runs as a stream at the lowest confidence and reports the boxes
  * of its 3 s windows one window at a time, so boxes appear while detection
@@ -1665,7 +1665,7 @@ export class BirdBoxTab {
     const xcId = xcContributor($('bb-xcid').value);
     const m = this.manifest;
     const commit = m?.sources?.birdbox?.match(/\/tree\/([0-9a-f]{7})/)?.[1];
-    const birdboxName = `${m?.birdbox?.name || 'BirdBox Just-Bird'}${commit ? ` @ ${commit}` : ''}`;
+    const birdboxName = `${m?.birdbox?.name || 'BirdBox Just-Bird-N'}${commit ? ` @ ${commit}` : ''}`;
     const birdnetName = `BirdNET+ V${m?.v3?.version || '3.0'}`;
     const date = new Date().toISOString().slice(0, 10);
     const counts = { drawn: 0, verified: 0, unverified: 0 };
